@@ -1,0 +1,6 @@
+{
+  "navigationStyle": "custom",
+  "usingComponents": {},
+  "navigationBarTitleText": "我来做菜",
+  "enablePullDownRefresh": true
+}

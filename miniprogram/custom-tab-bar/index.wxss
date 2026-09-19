@@ -1,0 +1,56 @@
+/* 【本文件说明】
+   自定义底部导航样式。注意：**不要**在这里用 :host 定义 CSS 变量兜底 ——
+小程序不支持 :host，它会被当成页面级选择器，反而覆盖掉 app.wxss 的全局变量（1.4.1 踩过）。
+*/
+.tab-bar {
+  display: flex;
+  background: #fff;
+  border-top: 1rpx solid #e8e8e8;
+  padding: 8rpx 0;
+  padding-bottom: calc(8rpx + env(safe-area-inset-bottom));
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 999;
+}
+.tab-bar-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8rpx 0;
+}
+.tab-icon {
+  font-size: 40rpx;
+  height: 48rpx;
+  line-height: 48rpx;
+}
+.tab-text {
+  font-size: 22rpx;
+  color: #999;
+  margin-top: 4rpx;
+}
+.tab-bar-item.active .tab-text {
+  color: var(--brand);
+  font-weight: 600;
+}
+
+/* 图标容器（为红点定位） */
+.tab-icon-wrap {
+  position: relative;
+  display: inline-block;
+}
+/* 待办红点 */
+.tab-dot {
+  position: absolute;
+  top: 2rpx;
+  right: -12rpx;
+  width: 16rpx;
+  height: 16rpx;
+  border-radius: 50%;
+  background: #e53935;
+  border: 2rpx solid #fff;
+  box-shadow: 0 0 6rpx rgba(229, 57, 53, 0.6);
+}

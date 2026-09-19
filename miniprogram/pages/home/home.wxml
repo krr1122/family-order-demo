@@ -1,0 +1,30 @@
+<!-- 【本文件说明】
+     首页：选择角色（我来做菜 / 我来点菜）。
+全屏背景图 + 两个图片按钮。WXSS 不能引用本地图片，所以背景用 <image> 标签实现。
+-->
+<view class="home">
+  <!-- 全屏背景（WXSS 里不能用本地图片，必须用 image 标签） -->
+  <image class="bg" src="/images/bg.jpg" mode="aspectFill" />
+  <view class="bg-mask"></view>
+
+  <view class="content">
+    <view class="hero">
+      <view class="hero-title">一二布布厨房</view>
+      <view class="hero-sub">今天谁下厨？</view>
+    </view>
+
+    <view class="cards">
+      <view class="role-card cook" hover-class="role-card-hover" bindtap="goCooking">
+        <image class="role-img" src="/images/role-cook.jpg" mode="aspectFill" />
+        <view class="role-name">我来做菜</view>
+        <view class="role-desc">今天做什么 · 要买什么</view>
+      </view>
+
+      <view class="role-card order" hover-class="role-card-hover" bindtap="goOrder">
+        <image class="role-img" src="/images/role-order.jpg" mode="aspectFill" />
+        <view class="role-name">我来点菜</view>
+        <view class="role-desc">翻菜单 · 挑今天想吃的</view>
+      </view>
+    </view>
+  </view>
+</view>

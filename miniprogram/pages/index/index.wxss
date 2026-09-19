@@ -1,0 +1,459 @@
+/* 【本文件说明】
+   菜单页样式。含自定义导航栏（.custom-nav / .nav-img）与顶栏里的布布脸下半（.head-img），
+顶栏高度靠内联 style 由 js 算出来（状态栏 + 44px）。配色走 var(--brand*) 变量。
+*/
+/* 自定义导航栏（放卡通脸上半） */
+.custom-nav {
+  position: relative;
+  overflow: hidden;
+  background: var(--brand-top);
+}
+.nav-img {
+  position: absolute; left: 0; top: 0;
+  width: 100%; height: 100%;
+}
+/* 顶部标题（放卡通脸下半） */
+.head-img {
+  position: absolute; left: 0; top: 0;
+  width: 100%; height: 100%;
+  z-index: 0;
+}
+.header-main,
+.header-switch { position: relative; z-index: 1; }
+
+.page-container {
+  min-height: 100vh;
+  background: #f8f9fa;
+}
+
+/* 顶部标题区 */
+.header {
+  position: relative;
+  overflow: hidden;
+  background: var(--brand-top);
+  padding: 40rpx 32rpx 32rpx;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-shadow: 0 2rpx 8rpx rgba(92,52,26,0.55);
+}
+.header-main {
+  flex: 1;
+}
+.header-switch {
+  font-size: 24rpx;
+  color: #fff;
+  border: 2rpx solid rgba(255,255,255,0.55);
+  border-radius: 999rpx;
+  padding: 8rpx 24rpx;
+  opacity: 0.9;
+  flex-shrink: 0;
+}
+.header-title {
+  font-size: 48rpx;
+  font-weight: 700;
+  letter-spacing: 4rpx;
+}
+.header-sub {
+  font-size: 26rpx;
+  opacity: 0.8;
+  margin-top: 8rpx;
+}
+
+/* Tab切换 */
+.tab-bar {
+  display: flex;
+  background: #fff;
+  border-bottom: 1rpx solid #eee;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.tab-item {
+  flex: 1;
+  text-align: center;
+  padding: 24rpx 0;
+  font-size: 30rpx;
+  color: #666;
+  position: relative;
+  transition: all 0.3s;
+}
+.tab-item.active {
+  color: var(--brand);
+  font-weight: 600;
+}
+.tab-item.active::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 60rpx;
+  height: 6rpx;
+  background: var(--brand);
+  border-radius: 3rpx;
+}
+.tab-emoji {
+  margin-right: 8rpx;
+}
+
+/* 搜索框 */
+.search-bar {
+  padding: 16rpx 24rpx;
+  background: #fff;
+  border-bottom: 1rpx solid #eee;
+}
+.search-input-wrap {
+  display: flex;
+  align-items: center;
+  background: #f5f5f5;
+  border-radius: 40rpx;
+  padding: 12rpx 24rpx;
+}
+.search-icon {
+  font-size: 28rpx;
+  margin-right: 12rpx;
+  flex-shrink: 0;
+}
+.search-input {
+  flex: 1;
+  font-size: 28rpx;
+  color: #333;
+}
+.search-clear {
+  width: 40rpx;
+  height: 40rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ddd;
+  border-radius: 50%;
+  font-size: 22rpx;
+  color: #666;
+  margin-left: 12rpx;
+  flex-shrink: 0;
+}
+.search-clear:active {
+  background: #bbb;
+}
+
+/* 网格布局 */
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 16rpx;
+}
+.grid-item {
+  width: calc(50% - 24rpx);
+  margin: 12rpx;
+}
+
+/* 菜品卡片 */
+.dish-card {
+  background: #fff;
+  border-radius: 16rpx;
+  overflow: hidden;
+  box-shadow: 0 4rpx 16rpx rgba(0,0,0,0.08);
+}
+.dish-card:active {
+  transform: scale(0.97);
+}
+.dish-img {
+  width: 100%;
+  height: 240rpx;
+  background: #f0f0f0;
+}
+.dish-img-placeholder {
+  width: 100%;
+  height: 240rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #f5ece1 0%, #e5d4c0 100%);
+  font-size: 72rpx;
+}
+.dish-info {
+  padding: 16rpx 20rpx 20rpx;
+}
+.dish-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.dish-name {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #333;
+  margin-bottom: 8rpx;
+  flex: 1;
+}
+/* 购物车按钮 */
+.cart-btn {
+  width: 56rpx;
+  height: 56rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f5ece1;
+  border-radius: 50%;
+  flex-shrink: 0;
+  margin-left: 8rpx;
+}
+.cart-btn:active {
+  background: var(--brand);
+  transform: scale(0.9);
+}
+.cart-btn:active .cart-icon {
+  filter: brightness(0) invert(1);
+}
+.cart-icon {
+  font-size: 28rpx;
+  line-height: 1;
+}
+.dish-price {
+  font-size: 28rpx;
+  color: #c1292e;
+  font-weight: 500;
+}
+.dish-price-empty {
+  color: #bbb;
+  font-size: 24rpx;
+}
+
+/* loading */
+.loading-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 120rpx 0;
+}
+.loading-text {
+  color: #999;
+  font-size: 28rpx;
+}
+
+/* 空状态 */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 160rpx 0;
+}
+.empty-icon {
+  font-size: 120rpx;
+  margin-bottom: 24rpx;
+}
+.empty-text {
+  font-size: 28rpx;
+  color: #999;
+  margin-top: 8rpx;
+}
+
+/* 日期选择弹窗 */
+.date-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.date-modal {
+  width: 80%;
+  background: #fff;
+  border-radius: 24rpx;
+  padding: 48rpx 40rpx;
+  box-shadow: 0 16rpx 48rpx rgba(0, 0, 0, 0.15);
+}
+.date-modal-title {
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #333;
+  text-align: center;
+  margin-bottom: 24rpx;
+}
+.date-modal-dish {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16rpx;
+  margin-bottom: 32rpx;
+  padding: 20rpx;
+  background: #f8f9fa;
+  border-radius: 12rpx;
+}
+.date-modal-dish-name {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: var(--brand);
+}
+.date-modal-dish-price {
+  font-size: 28rpx;
+  color: #c1292e;
+  font-weight: 500;
+}
+.date-modal-picker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+  padding: 24rpx;
+  background: #faf5ee;
+  border: 2rpx solid var(--brand);
+  border-radius: 12rpx;
+  margin-bottom: 40rpx;
+}
+.date-modal-picker-icon {
+  font-size: 32rpx;
+}
+.date-modal-picker-value {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: var(--brand);
+}
+.date-modal-picker-arrow {
+  font-size: 24rpx;
+  color: var(--brand);
+}
+.date-modal-btns {
+  display: flex;
+  gap: 24rpx;
+}
+.date-modal-cancel {
+  flex: 1;
+  text-align: center;
+  padding: 24rpx;
+  font-size: 30rpx;
+  color: #666;
+  background: #f0f0f0;
+  border-radius: 12rpx;
+}
+.date-modal-cancel:active {
+  background: #e0e0e0;
+}
+.date-modal-confirm {
+  flex: 1;
+  text-align: center;
+  padding: 24rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(135deg, var(--brand) 0%, var(--brand-light) 100%);
+  border-radius: 12rpx;
+}
+.date-modal-confirm:active {
+  opacity: 0.85;
+}
+
+/* ===== 两栏主体布局 ===== */
+.main {
+  display: flex;
+  align-items: stretch;
+  min-height: 60vh;
+}
+/* 左侧菜系栏 */
+.cuisine-bar {
+  width: 176rpx;
+  flex-shrink: 0;
+  background: #f2ece5;
+}
+.cuisine-item {
+  padding: 34rpx 0;
+  text-align: center;
+  font-size: 28rpx;
+  color: #666;
+  transition: all 0.2s;
+}
+.cuisine-item.active {
+  background: #fff;
+  color: var(--brand);
+  font-weight: 700;
+  border-left: 6rpx solid var(--brand);
+}
+/* 右侧内容区 */
+.content-area {
+  flex: 1;
+  min-width: 0;
+  background: #f8f9fa;
+}
+.meal-tabs {
+  display: flex;
+  background: #fff;
+  border-bottom: 1rpx solid #eee;
+}
+.meal-tab {
+  flex: 1;
+  text-align: center;
+  padding: 22rpx 0;
+  font-size: 28rpx;
+  color: #666;
+  position: relative;
+}
+.meal-tab.active {
+  color: var(--brand);
+  font-weight: 700;
+}
+.meal-tab.active::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 48rpx;
+  height: 6rpx;
+  background: var(--brand);
+  border-radius: 3rpx;
+}
+.meal-emoji {
+  margin-right: 6rpx;
+}
+
+/* ===== 弹窗里的餐次选择 ===== */
+.meal-picker {
+  margin-top: 28rpx;
+  margin-bottom: 32rpx;          /* 和下面「取消/确认」拉开距离，原来这里是 0 */
+  padding-bottom: 28rpx;
+  border-bottom: 1rpx solid #eee; /* 分出「选日期/餐次」和「操作」两个区 */
+}
+.meal-picker-label {
+  font-size: 26rpx;
+  color: #888;
+  margin-bottom: 16rpx;
+}
+.meal-picker-btns {
+  display: flex;
+}
+.meal-picker-btn {
+  flex: 1;
+  text-align: center;
+  padding: 22rpx 0;
+  font-size: 28rpx;
+  color: #666;
+  background: #f2ece5;
+  border-radius: 16rpx;
+  margin-right: 20rpx;
+}
+.meal-picker-btn:last-child {
+  margin-right: 0;
+}
+.meal-picker-btn.active {
+  background: var(--brand);
+  color: #fff;
+  font-weight: 700;
+}
+
+/* 顶部引导语 */
+.ask-bar {
+  padding: 26rpx 32rpx 10rpx;
+  font-size: 36rpx;
+  font-weight: 700;
+  color: var(--brand);
+  letter-spacing: 2rpx;
+  text-align: center;
+}

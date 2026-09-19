@@ -1,0 +1,124 @@
+<!-- 【本文件说明】
+     菜单页：顶部标题 + 搜索 + 左侧菜系栏 + 右侧菜品网格 + 「加入点单」弹窗。
+【1.4.0 变更】
+① 顶部改成自定义导航栏：custom-nav 放布布脸的【上半】（head-nav-menu.png），
+   下面的 .header 放【下半】（head-bar-menu.png），两块高度加起来正好是一整张脸；
+② 价格由「>0 才显示、否则写未定价」改成直接显示 ¥{{price}}（全为 0 元）。
+弹窗里「午餐/晚餐」和「取消/确认」之间加了留白 + 分隔线（见 index.wxss 的 .meal-picker）。
+-->
+<view class="page-container">
+  <!-- 自定义导航栏：卡通脸的上半 -->
+  <view class="custom-nav" style="height:{{navBarHeight}}px">
+    <image class="nav-img" src="/images/head-nav-menu.png" mode="scaleToFill" />
+  </view>
+
+  <!-- 顶部标题：卡通脸的下半 -->
+  <view class="header">
+    <image class="head-img" src="/images/head-bar-menu.png" mode="scaleToFill" />
+    <view class="header-main">
+      <view class="header-title">一二布布厨房</view>
+      <view class="header-sub">家庭菜单</view>
+    </view>
+    <view class="header-switch" bindtap="switchRole">换个角色</view>
+  </view>
+
+  <!-- 搜索框 -->
+  <view class="search-bar">
+    <view class="search-input-wrap">
+      <text class="search-icon">🔍</text>
+      <input class="search-input" placeholder="搜索菜品（如：猪脚）" value="{{searchKeyword}}" bindinput="onSearchInput" confirm-type="search" />
+      <view wx:if="{{searchKeyword}}" class="search-clear" bindtap="clearSearch">✕</view>
+    </view>
+  </view>
+
+  <!-- 引导语（原来这里是午餐/晚餐切换） -->
+  <view class="ask-bar">🥄 今天想次啥？</view>
+
+  <!-- 主体：左侧菜系 + 右侧菜品 -->
+  <view class="main">
+    <!-- 左侧菜系分类 -->
+    <view class="cuisine-bar">
+      <view wx:for="{{cuisines}}" wx:key="key"
+        class="cuisine-item {{currentCuisine === item.key ? 'active' : ''}}"
+        data-key="{{item.key}}" bindtap="switchCuisine">{{item.name}}</view>
+    </view>
+
+    <!-- 右侧内容 -->
+    <view class="content-area">
+      <!-- 加载中 -->
+      <view wx:if="{{loading}}" class="loading-wrap">
+        <text class="loading-text">正在加载菜品...</text>
+      </view>
+
+      <!-- 菜品网格 -->
+      <view wx:elif="{{dishes.length > 0}}" class="grid">
+        <view class="grid-item" wx:for="{{dishes}}" wx:key="_id">
+          <view class="dish-card">
+            <image
+              wx:if="{{item.imageBase64 || item.imageUrl || item.imageFileId}}"
+              class="dish-img"
+              src="{{item.imageBase64 || item.imageUrl || item.imageFileId}}"
+              mode="scaleToFill"
+              data-url="{{item.imageBase64 || item.imageUrl || item.imageFileId}}"
+              bindtap="previewImage"
+            />
+            <view wx:else class="dish-img-placeholder">
+              <text>🍲</text>
+            </view>
+            <view class="dish-info">
+              <view class="dish-name-row">
+                <view class="dish-name">{{item.name}}</view>
+                <view class="cart-btn" data-id="{{item._id}}" data-name="{{item.name}}" data-price="{{item.price}}" bindtap="addToOrder">
+                  <text class="cart-icon">🛒</text>
+                </view>
+              </view>
+              <view class="dish-price">¥{{item.price}}</view>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 空状态 -->
+      <view wx:else class="empty-state">
+        <text class="empty-icon">{{searchKeyword ? '🔍' : '🍽️'}}</text>
+        <text wx:if="{{searchKeyword}}" class="empty-text">未找到「{{searchKeyword}}」相关菜品</text>
+        <block wx:else>
+          <text class="empty-text">这个分类下还没有菜品</text>
+          <text class="empty-text">去「管理」页添加，或换个分类看看</text>
+        </block>
+      </view>
+    </view>
+  </view>
+
+  <!-- 日期选择弹窗 -->
+  <view wx:if="{{showDatePicker}}" class="date-overlay" bindtap="cancelDatePicker">
+    <view class="date-modal" catchtap="stopPropagation">
+      <view class="date-modal-title">选择下单日期</view>
+      <view class="date-modal-dish">
+        <text class="date-modal-dish-name">{{pendingDish.name}}</text>
+        <text wx:if="{{pendingDish.price > 0}}" class="date-modal-dish-price">¥{{pendingDish.price}}</text>
+      </view>
+      <picker mode="date" value="{{pickerDate}}" bindchange="onPickerDateChange">
+        <view class="date-modal-picker">
+          <text class="date-modal-picker-icon">📅</text>
+          <text class="date-modal-picker-value">{{pickerDate || '选择日期'}}</text>
+          <text class="date-modal-picker-arrow">▼</text>
+        </view>
+      </picker>
+      <view class="meal-picker">
+        <view class="meal-picker-label">这顿是</view>
+        <view class="meal-picker-btns">
+          <view class="meal-picker-btn {{pickerMeal === 'breakfast' ? 'active' : ''}}" data-meal="breakfast" bindtap="onPickMeal">🍚 午餐</view>
+          <view class="meal-picker-btn {{pickerMeal === 'dinner' ? 'active' : ''}}" data-meal="dinner" bindtap="onPickMeal">🌙 晚餐</view>
+        </view>
+      </view>
+      <view class="date-modal-btns">
+        <view class="date-modal-cancel" bindtap="cancelDatePicker">取消</view>
+        <view class="date-modal-confirm" bindtap="confirmAddToOrder">确认加入</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 底部安全区 -->
+  <view style="height: 140rpx;"></view>
+</view>

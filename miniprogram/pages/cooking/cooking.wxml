@@ -1,0 +1,71 @@
+<!-- 【本文件说明】
+     我来做菜页：今天/明天/后天要做的菜 + 自动汇总的买菜清单（可勾选已买到）。
+【1.4.0 变更】顶部改为自定义导航栏 + 布布脸上下两块拼合。
+-->
+<view class="page">
+  <!-- 自定义导航栏：卡通脸上半 -->
+  <view class="custom-nav" style="height:{{navBarHeight}}px">
+    <image class="nav-img" src="/images/head-nav-cooking.png" mode="scaleToFill" />
+  </view>
+
+  <!-- 日期切换：卡通脸下半 -->
+  <view class="day-bar">
+    <image class="head-img" src="/images/head-bar-cooking.png" mode="scaleToFill" />
+    <view class="day-tabs">
+      <view wx:for="{{dayLabels}}" wx:key="*this"
+        class="day-item {{offset === index ? 'active' : ''}}"
+        data-offset="{{index}}" bindtap="switchDay">{{item}}</view>
+    </view>
+    <view class="day-date">{{dateText}}</view>
+  </view>
+
+  <!-- 要做的菜 -->
+  <view class="section">
+    <view class="section-title">🍳 要做的菜 <text wx:if="{{totalDishes > 0}}" class="title-count">{{totalDishes}} 道</text></view>
+    <block wx:if="{{meals.length > 0}}">
+      <view class="meal" wx:for="{{meals}}" wx:key="key">
+        <view class="meal-head">
+          <text class="meal-emoji">{{item.emoji}}</text>
+          <text class="meal-name">{{item.title}}</text>
+          <text class="meal-count">{{item.dishes.length}} 道</text>
+        </view>
+        <view class="dish-chips">
+          <view class="dish-chip" wx:for="{{item.dishes}}" wx:for-item="d" wx:key="name">{{d.name}}</view>
+        </view>
+      </view>
+    </block>
+    <view wx:else class="empty">
+      <text class="empty-icon">🍽️</text>
+      <text class="empty-text">{{dayLabels[offset]}}还没有人点菜</text>
+    </view>
+  </view>
+
+  <!-- 要买的食材 -->
+  <view class="section">
+    <view class="section-title">
+      <text>🛒 要买的食材</text>
+      <text wx:if="{{hasIngredients}}" class="clear-btn" bindtap="clearPicked">清空勾选</text>
+    </view>
+    <block wx:if="{{hasIngredients}}">
+      <view class="ing-list">
+        <view class="ing-item {{item.picked ? 'picked' : ''}}"
+          wx:for="{{ingredients}}" wx:key="name"
+          data-name="{{item.name}}" bindtap="togglePick">
+          <view class="ing-check">{{item.picked ? '✓' : ''}}</view>
+          <text class="ing-name">{{item.name}}</text>
+          <text wx:if="{{item.count > 1}}" class="ing-count">×{{item.count}}</text>
+        </view>
+      </view>
+    </block>
+    <view wx:else class="empty">
+      <text class="empty-icon">🥬</text>
+      <text class="empty-text">还没有食材数据</text>
+      <text class="empty-sub">去「管理」给每道菜填上食材，这里就会按当天点单自动汇总</text>
+      <view class="empty-btn" bindtap="goManage">去补充食材</view>
+    </view>
+  </view>
+
+  <view class="bottom-bar">
+    <view class="bottom-btn" bindtap="goHome">换个角色</view>
+  </view>
+</view>

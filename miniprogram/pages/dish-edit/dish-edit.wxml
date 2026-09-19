@@ -1,0 +1,71 @@
+<!-- 【本文件说明】
+     菜品编辑页：菜名、菜系、价格、食材、图片、描述。
+-->
+<view class="page-container">
+  <view class="form-card card">
+    <!-- 图片上传 -->
+    <view class="form-section">
+      <text class="form-label">菜品图片</text>
+      <view class="image-upload" bindtap="chooseImage">
+        <image wx:if="{{imageLocalPath}}" class="preview-img" src="{{imageLocalPath}}" mode="aspectFill" />
+        <image wx:elif="{{imageBase64}}" class="preview-img" src="{{imageBase64}}" mode="aspectFill" />
+        <image wx:elif="{{imageFileId}}" class="preview-img" src="{{imageFileId}}" mode="aspectFill" />
+        <view wx:else class="upload-placeholder">
+          <text class="upload-icon">📷</text>
+          <text class="upload-text">点击上传图片</text>
+        </view>
+      </view>
+      <view wx:if="{{uploading}}" class="upload-status">图片处理中...</view>
+    </view>
+
+    <!-- 菜名 -->
+    <view class="form-section">
+      <text class="form-label">菜名 *</text>
+      <input class="input-field" placeholder="请输入菜名" value="{{name}}" bindinput="onNameInput" />
+    </view>
+
+    <!-- 菜系 -->
+    <view class="form-section">
+      <text class="form-label">今天想次啥？</text>
+      <view class="category-select">
+        <view
+          wx:for="{{cuisineOptions}}"
+          wx:key="key"
+          class="category-btn {{cuisine === item.key ? 'active' : ''}}"
+          bindtap="onCuisineChange"
+          data-index="{{index}}"
+        >
+          {{item.name}}
+        </view>
+      </view>
+    </view>
+    <!-- 价格 -->
+    <view class="form-section">
+      <text class="form-label">价格 (元)</text>
+      <input class="input-field" type="digit" placeholder="请输入价格（可选）" value="{{price}}" bindinput="onPriceInput" />
+    </view>
+
+    <!-- 食材：填了之后「我来做菜」页会自动汇总成买菜清单 -->
+    <view class="form-section">
+      <text class="form-label">食材 (可选)</text>
+      <textarea class="textarea-field" placeholder="一行一个，例如：五花肉 300g" value="{{ingredientsText}}" bindinput="onIngredientsInput" maxlength="500" />
+      <text class="form-hint">一行写一个食材。填了这里，「我来做菜」页就能按当天点的菜自动汇总出买菜清单</text>
+    </view>
+    <!-- 描述 -->
+    <view class="form-section">
+      <text class="form-label">描述 (可选)</text>
+      <textarea class="textarea-field" placeholder="菜品描述..." value="{{description}}" bindinput="onDescInput" maxlength="200" />
+    </view>
+  </view>
+
+  <!-- 保存按钮 -->
+  <view class="save-area">
+    <button class="btn-primary save-btn" bindtap="saveDish" disabled="{{saving}}">
+      {{saving ? '保存中...' : (isEdit ? '更新菜品' : '添加菜品')}}
+    </button>
+  </view>
+
+  <!-- 隐藏的 canvas 用于图片压缩 -->
+  <canvas canvas-id="_compressCanvas" style="width:400px;height:400px;position:fixed;left:-9999px;top:-9999px;"></canvas>
+
+</view>

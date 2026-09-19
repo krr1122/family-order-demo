@@ -1,0 +1,17 @@
+<view class="tab-bar">
+  <view 
+    wx:for="{{list}}" 
+    wx:key="index" 
+    class="tab-bar-item {{selected === index ? 'active' : ''}}" 
+    data-path="{{item.pagePath}}" 
+    data-index="{{index}}" 
+    bindtap="switchTab"
+  >
+    <view class="tab-icon-wrap">
+      <view class="tab-icon">{{selected === index ? item.iconActive : item.icon}}</view>
+      <!-- 「点单」有待办时的小红点 -->
+      <view wx:if="{{showOrderDot && index === 1}}" class="tab-dot"></view>
+    </view>
+    <view class="tab-text">{{item.text}}</view>
+  </view>
+</view>

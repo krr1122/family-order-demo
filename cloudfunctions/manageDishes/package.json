@@ -1,0 +1,9 @@
+{
+  "name": "manageDishes",
+  "version": "1.0.0",
+  "description": "数据维护：按管理员权限操作 dishes 集合",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

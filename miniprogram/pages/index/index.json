@@ -1,0 +1,7 @@
+{
+  "usingComponents": {},
+  "navigationStyle": "custom",
+  "navigationBarTitleText": "一二布布厨房",
+  "enablePullDownRefresh": true,
+  "backgroundTextStyle": "dark"
+}
