@@ -146,20 +146,6 @@
   font-weight: 600;
   color: #333;
 }
-.tag {
-  display: inline-block;
-  padding: 2rpx 12rpx;
-  border-radius: 6rpx;
-  font-size: 20rpx;
-}
-.tag-breakfast {
-  background: #fff3e0;
-  color: #e65100;
-}
-.tag-dinner {
-  background: #f5ece1;
-  color: var(--brand);
-}
 .dish-meta {
   display: flex;
   align-items: center;
@@ -261,6 +247,18 @@
 
 /* 菜系标签 */
 .tag-cuisine {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 40rpx;
+  padding: 4rpx 10rpx;
+  border-radius: 8rpx;
   background: #f5ece1;
   color: var(--brand);
+  font-size: 20rpx;
+  line-height: 1.2;
+  white-space: nowrap;
 }
+.tag-cuisine-icon { margin-right: 5rpx; }

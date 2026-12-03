@@ -1,8 +1,8 @@
 const app = getApp()
 const SIGNED_IN_KEY = 'coupleSignedInV2'
 const AVATARS = [
-  { id: 'bubu', name: '布布', src: '/images/role-cook.jpg' },
-  { id: 'yier', name: '一二', src: '/images/role-order.jpg' }
+  { id: 'bubu', name: '布布', src: '/images/avatars/bubu.jpg' },
+  { id: 'yier', name: '一二', src: '/images/avatars/yier.jpg' }
 ]
 const avatarFor = (id) => AVATARS.find((a) => a.id === id)
 const EMPTY_PHONE = { enabled: false, bound: false, masked: '' }

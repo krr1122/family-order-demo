@@ -1,9 +1,8 @@
-<view wx:if="{{cookNotesOpen}}" class="assistant-panel cook-notes-panel">
+<view wx:if="{{cookNotesOpen}}" id="assistant-cook-notes" class="assistant-panel cook-notes-panel">
   <view class="assistant-panel-top">
     <view class="assistant-panel-title">上次怎么做</view>
-    <button class="assistant-secondary" bindtap="closeCookNotes" disabled="{{cookNotesBusy}}">收起</button>
+    <button class="assistant-secondary cook-note-close" bindtap="closeCookNotes" disabled="{{cookNotesBusy}}"><text class="assistant-button-label">收起</text></button>
   </view>
-  <view class="assistant-help">留给你们两个人的做菜备注。发布后，搭档点到这道菜也会看到。</view>
   <picker mode="selector" range="{{cookNotesDishes}}" range-key="name" value="{{cookNotesDishIndex}}" bindchange="selectCookNoteDish" disabled="{{cookNotesBusy || cookNotesLoading || !cookNotesDishes.length}}">
     <view class="cook-note-picker">{{cookNotesDishName || (cookNotesDishes.length ? '选择一道菜 ›' : '还没有可选择的菜品')}}</view>
   </picker>

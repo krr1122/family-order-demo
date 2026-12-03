@@ -1,17 +1,46 @@
 'use strict'
 const { createHash } = require('crypto')
+const { createSavedMenus, cleanText, validDishId, hashId, normalized } = require('./saved-menus')
 const MOMENTS = 'bubu_moments'
 const FAVORITES = 'bubu_favorites'
 const CHINA = 8 * 3600_000
 const DAY = 86_400_000
 const SLOT = ['cook', 'order']
+const EXTRAS = ['drink', 'fruit', 'dessert', 'snack']
+const PREFERENCES = ['any', 'mild', 'ingredient']
+const MILD = /(?:^|[\s，。；、：,.!?！？;:])(?:微辣|少辣|不辣|无辣|不(?:放|加|用|含)辣椒)(?=$|[\s，。；、：,.!?！？;:])/u
+const SPICY = /辣|花椒|麻椒|朝天椒|二荆条|剁椒|泡椒|青椒|红椒|尖椒|芥末/u
+const mentionsSpice = (text) => SPICY.test(text.replace(new RegExp(MILD.source, 'gu'), ' '))
 const hash = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 32)
 const dayAt = (ms) => new Date(ms + CHINA).toISOString().slice(0, 10)
 
-function createSharedMenu({ db, now = Date.now, time, check, invalid, fetchDoc, recordKey,
-  memberOf, withTransaction, collections, addActivity, appendAssistantDishes }) {
+function ingredientNames(dish) {
+  return (Array.isArray(dish.ingredients) ? dish.ingredients : [])
+    .map(ingredient => cleanText(typeof ingredient === 'string' ? ingredient : ingredient && ingredient.name, 100))
+    .filter(Boolean)
+}
+
+function replacementReason(dish, preference, ingredient, notes = []) {
+  if (preference === 'any') return '从目前在售的菜品中换了一道。'
+  const ingredients = ingredientNames(dish)
+  if (preference === 'ingredient') {
+    return ingredients.some(name => normalized(name).includes(normalized(ingredient)))
+      ? '菜谱已登记食材「' + ingredient + '」。' : ''
+  }
+  if (mentionsSpice(dish.name) || ingredients.some(name => SPICY.test(name))) return ''
+  const description = typeof dish.description === 'string' ? dish.description : ''
+  if (mentionsSpice(description) || notes.some(note => mentionsSpice(note.text))) return ''
+  if (MILD.test(description)) return '菜单说明标注了少辣或不辣的做法，实际辣度以烹调为准。'
+  if (notes.some(note => MILD.test(note.text))) return '备菜备注记录了少辣或不辣的做法，实际辣度以烹调为准。'
+  return ingredients.length ? '已登记的食材里未识别到常见辣味调料，实际辣度以烹调为准。' : ''
+}
+
+function createSharedMenu(deps) {
+  const { db, now = Date.now, time, check, invalid, fetchDoc, recordKey,
+    memberOf, withTransaction, collections, addActivity, appendAssistantDishes } = deps
   const store = collections.sharedMenus || 'bubu_shared_menus'
   const docId = (member, date) => recordKey(member.pairId, 'sharedMenus', date)
+  const readToday = () => dayAt(now())
   async function scan(collection, filter, field = '_id', direction = 'asc') {
     const rows = []
     for (let skip = 0; skip < 500; skip += 100) {
@@ -32,7 +61,8 @@ function createSharedMenu({ db, now = Date.now, time, check, invalid, fetchDoc, 
       hearted: hearts.includes(member.role), partnerHearted: hearts.some((role) => role !== member.role && SLOT.includes(role))
     }))
   })
-  async function build(member, date) {
+
+  async function rankedMenu(member, date) {
     const recentDate = dayAt(now() - 6 * DAY)
     const dateWindow = db.command.gte(recentDate).and(db.command.lte(date))
     const base = { pairId: member.pairId }
@@ -71,14 +101,19 @@ function createSharedMenu({ db, now = Date.now, time, check, invalid, fetchDoc, 
       }
       if (low) continue
       const recently = eaten.has(id)
-      const extra = ['drink', 'fruit', 'dessert', 'snack'].includes(dish.cuisine)
+      const extra = EXTRAS.includes(dish.cuisine)
       rank.push({
-        id, name: dish.name, likes, recently, extra,
+        id, name: dish.name, dish, likes, recently, extra,
         score: (likes === 2 ? 20 : likes * 5) + (!recently ? 10 : 0) - (extra ? 5 : 0),
         tie: hash([member.pairId, date, id])
       })
     }
     rank.sort((a, b) => b.score - a.score || a.tie.localeCompare(b.tie))
+    return { rank, hasOrders: orders.length > 0, hasHistory: Boolean(orders.length || ratings.size || starred.size) }
+  }
+
+  async function build(member, date) {
+    const { rank, hasOrders, hasHistory } = await rankedMenu(member, date)
     const options = []
     const count = Math.min(rank.length, 6)
     const groupSize = count <= 3 ? count : Math.ceil(count / 2)
@@ -88,8 +123,8 @@ function createSharedMenu({ db, now = Date.now, time, check, invalid, fetchDoc, 
       const reasons = []
       if (both.length) reasons.push('你们都收藏或给过好评：' + both.join('、'))
       const freshCount = dishes.filter((dish) => !dish.recently).length
-      if (orders.length && freshCount) reasons.push(freshCount === dishes.length ? '最近 7 天没有这些菜的已确认点单记录' : '其中 ' + freshCount + ' 道最近 7 天没有已确认点单记录')
-      if (!reasons.length) reasons.push(orders.length || ratings.size || starred.size
+      if (hasOrders && freshCount) reasons.push(freshCount === dishes.length ? '最近 7 天没有这些菜的已确认点单记录' : '其中 ' + freshCount + ' 道最近 7 天没有已确认点单记录')
+      if (!reasons.length) reasons.push(hasHistory
         ? '按现有菜单和已知偏好搭配，双方共同喜好的记录还不多'
         : '共享收藏、好评和近期点单记录还不足，先按在售菜单搭配')
       options.push({
@@ -102,16 +137,98 @@ function createSharedMenu({ db, now = Date.now, time, check, invalid, fetchDoc, 
     }
     return { pairId: member.pairId, date, options, createdAt: time() }
   }
+
+  async function activeDish(handle, member, id) {
+    const dish = await fetchDoc(handle, collections.dishes, recordKey(member.pairId, 'dishes', id))
+    return dish && dish.pairId === member.pairId && dish.isActive !== false &&
+      typeof dish.name === 'string' && dish.name.trim() ? dish : null
+  }
   async function eligible(handle, member, option) {
     if (!option) return false
-    const rows = await Promise.all(option.dishes.map(({ id }) =>
-      fetchDoc(handle, collections.dishes, recordKey(member.pairId, 'dishes', id))))
-    return rows.every((dish) => dish && dish.pairId === member.pairId && dish.isActive !== false)
+    const rows = await Promise.all(option.dishes.map(({ id }) => activeDish(handle, member, id)))
+    return rows.every(Boolean)
   }
+  async function readCurrentOption(handle, member, date, id) {
+    const record = await fetchDoc(handle, store, docId(member, date))
+    const option = selected(record, id)
+    check(record && record.pairId === member.pairId && record.date === date && option,
+      'NOT_FOUND', '未找到这份双人菜单，请重新打开。')
+    return { record, option }
+  }
+
+  function validCookNote(member, note) {
+    return note && note.pairId === member.pairId && SLOT.includes(note.memberId) && typeof note.text === 'string'
+  }
+  async function currentCookNotes(tx, member, dishId) {
+    const collection = collections.cookNotes
+    const rows = await Promise.all(SLOT.map(slot =>
+      fetchDoc(tx, collection, recordKey(member.pairId, collection, JSON.stringify([dishId, slot])))))
+    return rows.filter(note => validCookNote(member, note) && note.dishId === dishId)
+  }
+
+  async function swap(event, openId, member, date) {
+    const { optionId, dishId, preference } = event
+    invalid(validDishId(dishId) && PREFERENCES.includes(preference))
+    const ingredient = preference === 'ingredient' ? cleanText(event.ingredient, 20) : ''
+    if (preference === 'ingredient') check(ingredient, 'BAD_INPUT', '请输入 1 到 20 个字的食材名称。')
+    const { option: original } = await readCurrentOption(db, member, date, optionId)
+    check(original.dishes.some(dish => dish.id === dishId), 'NOT_FOUND', '这道菜不在当前搭配里，请重新打开。')
+    const [menu, notes] = await Promise.all([
+      rankedMenu(member, date),
+      preference === 'mild' ? scan(collections.cookNotes, { pairId: member.pairId }) : []
+    ])
+    const notesByDish = new Map()
+    for (const note of notes) {
+      if (!validCookNote(member, note)) continue
+      const group = notesByDish.get(note.dishId) || []
+      group.push(note)
+      notesByDish.set(note.dishId, group)
+    }
+    const used = new Set(original.dishes.map(dish => dish.id))
+    const candidates = menu.rank.filter(row => !used.has(row.id) &&
+      replacementReason(row.dish, preference, ingredient, notesByDish.get(row.id)))
+    return withTransaction(async tx => {
+      const current = await memberOf(tx, openId)
+      check(current.pairId === member.pairId, 'NOT_PAIRED', '情侣绑定状态已变化，请重新打开双人菜单')
+      check(readToday() === date, 'BAD_DATE', '日期已变化，请重新打开双人菜单。')
+      const { record, option } = await readCurrentOption(tx, current, date, optionId)
+      const position = option.dishes.findIndex(dish => dish.id === dishId)
+      check(position >= 0 && await eligible(tx, current, { dishes: option.dishes.filter((_, i) => i !== position) }),
+        'NOT_FOUND', '这份搭配已有其他菜品不可用，请重新打开。')
+      let replacement
+      for (const row of candidates) {
+        if (option.dishes.some(dish => dish.id === row.id)) continue
+        const dish = await activeDish(tx, current, row.id)
+        if (!dish) continue
+        const notes = notesByDish.has(row.id) ? await currentCookNotes(tx, current, row.id) : []
+        const reason = replacementReason(dish, preference, ingredient, notes)
+        if (reason) {
+          replacement = { id: row.id, name: dish.name, reason }
+          break
+        }
+      }
+      check(replacement, 'NO_REPLACEMENT', '目前没有符合这个条件的其他在售菜品，搭配已保留。')
+      const dishes = option.dishes.map((dish, i) => i === position ? { id: replacement.id, name: replacement.name } : dish)
+      const changedOptionId = hash([option.id, ...dishes.map(dish => dish.id)])
+      const updated = { ...option, id: changedOptionId, dishes, reason: replacement.reason, hearts: [] }
+      const options = record.options.map(other => other.id === option.id ? updated : other)
+      const visibility = await Promise.all(options.map(other => other === updated || eligible(tx, current, other)))
+      const visibleOptions = options.filter((_, i) => visibility[i])
+      check(readToday() === date, 'BAD_DATE', '日期已变化，请重新打开双人菜单。')
+      await tx.collection(store).doc(docId(current, date)).update({ data: { options } })
+      await addActivity(tx, current, 'sharedMenu', 'swap', replacement.name)
+      return { ...expose({ ...record, options: visibleOptions }, current), changedOptionId, replacement }
+    })
+  }
+  const savedMenus = createSavedMenus({ ...deps, now, store, readToday, activeDish, readCurrentOption })
+
   return async function sharedMenu(event, openId) {
-    const date = dayAt(now())
+    const date = readToday()
     const member = await memberOf(db, openId)
     const id = docId(member, date)
+    if (['save', 'listSaved', 'previewSaved', 'addSaved'].includes(event.op)) {
+      return savedMenus(event, openId, member, date)
+    }
     if (event.op === 'get') {
       let record = await fetchDoc(db, store, id)
       if (!record) {
@@ -121,7 +238,7 @@ function createSharedMenu({ db, now = Date.now, time, check, invalid, fetchDoc, 
           check(current.pairId === member.pairId, 'NOT_PAIRED', '情侣绑定状态已变化，请重新打开双人菜单')
           const winner = await fetchDoc(tx, store, id)
           if (winner) return winner
-          // Don't freeze an empty result if the default menu has not been initialized yet.
+          // 默认菜单还未完成初始化时，不写入空搭配。
           if (candidate.options.length) await tx.collection(store).doc(id).set({ data: candidate })
           return candidate
         })
@@ -130,16 +247,15 @@ function createSharedMenu({ db, now = Date.now, time, check, invalid, fetchDoc, 
       const decisions = await Promise.all(record.options.map((option) => eligible(db, member, option)))
       return expose({ ...record, options: record.options.filter((_, i) => decisions[i]) }, member)
     }
-    invalid(['heart', 'add'].includes(event.op) && typeof event.optionId === 'string' && /^[a-f0-9]{32}$/.test(event.optionId))
+    invalid(['heart', 'add', 'swap'].includes(event.op) && hashId(event.optionId))
+    if (event.op === 'swap') return swap(event, openId, member, date)
     if (event.op === 'heart') {
       invalid(typeof event.liked === 'boolean')
       return withTransaction(async (tx) => {
         const current = await memberOf(tx, openId)
         check(current.pairId === member.pairId, 'NOT_PAIRED', '情侣绑定状态已变化，请重新打开双人菜单')
-        const record = await fetchDoc(tx, store, id)
-        const option = selected(record, event.optionId)
-        check(record && record.pairId === member.pairId && await eligible(tx, member, option),
-          'NOT_FOUND', '菜单有菜品不可用，请重新打开')
+        const { record, option } = await readCurrentOption(tx, current, date, event.optionId)
+        check(await eligible(tx, current, option), 'NOT_FOUND', '菜单有菜品不可用，请重新打开')
         const hearts = new Set(option.hearts.filter((role) => SLOT.includes(role)))
         const changed = hearts.has(member.role) !== event.liked
         if (changed) {
@@ -155,9 +271,7 @@ function createSharedMenu({ db, now = Date.now, time, check, invalid, fetchDoc, 
     }
     check(event.date === date, 'BAD_DATE', '这份菜单不是今天的，请重新打开')
     invalid(typeof event.requestId === 'string' && /^[A-Za-z0-9_-]{8,80}$/.test(event.requestId))
-    const record = await fetchDoc(db, store, id)
-    const option = selected(record, event.optionId)
-    check(record && record.pairId === member.pairId && option, 'NOT_FOUND', '未找到这份双人菜单，请重新打开')
+    const { option } = await readCurrentOption(db, member, date, event.optionId)
     const result = await appendAssistantDishes({
       openId, pairId: member.pairId, date, mealType: 'dinner',
       dishIds: option.dishes.map((dish) => dish.id),

@@ -14,7 +14,7 @@ const cancels = [
 const tap = (dataset) => ({ currentTarget: { dataset } })
 const type = (value) => ({ detail: { value } })
 
-function harness(handlers = {}, account = me) {
+function harness(handlers = {}, account = me, timers = { setTimeout, clearTimeout }) {
   const app = {
     globalData: {},
     getAccount: () => account,
@@ -29,52 +29,197 @@ function harness(handlers = {}, account = me) {
       return handlers[payload.op] ? handlers[payload.op](payload) : { modelAvailable: false }
     }
   }
-  const calls = [], cache = [], modals = []
+  const calls = [], cache = [], modals = [], navigation = [], scroll = []
   let page
+  const wx = { showModal: modal => modals.push(modal), navigateTo(options) { navigation.push(options.url); if (options.success) options.success() }, switchTab() {},
+    pageScrollTo: options => scroll.push(options.selector) }
   const file = path.join(__dirname, '../miniprogram/pages/assistant/assistant.js')
   vm.runInNewContext(fs.readFileSync(file, 'utf8'), {
     Page: value => { page = value }, getApp: () => app,
     require: name => {
       const mixin = path.resolve(path.dirname(file), name + '.js')
       let result = { exports: {} }
-      vm.runInNewContext(fs.readFileSync(mixin, 'utf8'), { module: result, getApp: () => app, require }, { filename: mixin })
+      vm.runInNewContext(fs.readFileSync(mixin, 'utf8'), { module: result, getApp: () => app, require, wx, ...timers }, { filename: mixin })
       return result.exports
     },
-    wx: { showModal: modal => modals.push(modal), navigateTo() {}, switchTab() {} }
+    wx
   }, { filename: file })
-  page.setData = data => Object.assign(page.data, data)
-  return { page, calls, modals, cache, app }
+  page.setData = (data, done) => { Object.assign(page.data, data); if (done) done() }
+  return { page, calls, modals, cache, app, navigation, scroll }
 }
 
-test('unpaired account is gated and rule mode is default', async () => {
+test('未绑定无法使用，没有模型配置时使用厨房规则', async () => {
   const a = harness({}, { paired: false })
   await a.page.onShow()
   a.page.typeDraft(type('午餐饭团'))
   await a.page.send()
   assert.equal(a.page.data.paired, false)
   assert.equal(a.calls.length, 0)
-  const b = harness({ info: async () => ({ modelAvailable: true, modelProvider: 'deepseek-flash' }), chat: async () => ({ reply: '厨房规则回答' }) })
+  const b = harness({ chat: async () => ({ reply: '厨房规则回答' }) })
   await b.page.onShow()
   b.page.typeDraft(type('午餐饭团'))
   await b.page.send()
   assert.deepEqual(b.calls[1], { op: 'chat', text: '午餐饭团', mealType: 'breakfast', modelConsent: false, modelProvider: 'deepseek-flash' })
 })
 
-test('DeepSeek only accepts explicit session consent; never sends history with later messages', async () => {
-  const { page, calls, modals } = harness({ info: async () => ({ modelAvailable: true, modelProvider: 'deepseek-flash' }), chat: async () => ({ reply: '布布' }) })
+test('默认开启聪明模式，追问只传本次模型对话，关闭后回到规则', async () => {
+  const { page, calls } = harness({
+    info: async () => ({ modelAvailable: true, kitchenAvailable: true, modelProvider: 'deepseek-flash' }),
+    chat: async () => ({ reply: '布布回答', modelTurn: true, usedModel: true })
+  })
   await page.onShow()
-  page.toggleTools()
-  page.toggleModel()
-  assert.match(modals[0].content, /DeepSeek Flash.*计费/)
-  assert.equal(page.data.modelConsent, false)
-  modals[0].success({ confirm: true })
+  assert.equal(page.data.modelConsent, true)
   page.typeDraft(type('第一条'))
   await page.send()
   page.typeDraft(type('下一条'))
   await page.send()
-  assert.deepEqual(calls.at(-1), { op: 'chat', text: '下一条', mealType: 'breakfast', modelConsent: true, modelProvider: 'deepseek-flash' })
+  assert.deepEqual(calls.at(-1), { op: 'chat', text: '下一条', mealType: 'breakfast', modelConsent: true,
+    modelProvider: 'deepseek-flash', smartTools: true, kitchenConsent: true,
+    turns: [{ question: '第一条', answer: '布布回答' }] })
+  page.toggleTools()
   page.toggleModel()
   assert.equal(page.data.modelConsent, false)
+  await page.onShow()
+  assert.equal(page.data.modelConsent, false)
+  page.typeDraft(type('普通模式问答'))
+  await page.send()
+  assert.equal(calls.at(-1).smartTools, undefined)
+  assert.equal(calls.at(-1).turns, undefined)
+})
+
+test('聪明模式下由模型选择排行工具，关闭后由规则打开排行', async () => {
+  const { page, calls } = harness({
+    info: () => ({ modelAvailable: true, modelProvider: 'deepseek-flash' }),
+    chat: () => ({ reply: '给你打开排行。', usedModel: true, panel: { name: 'ranking' } }),
+    kitchenOverview: () => ({ startDate: '2026-11-06', endDate: '2026-12-03', mostOrdered: [], mostLiked: [] })
+  })
+  await page.onShow()
+  page.typeDraft(type('看看菜品排行'))
+  await page.send()
+  assert.equal(calls[1].op, 'chat')
+  assert.equal(calls[1].smartTools, true)
+  assert.deepEqual(calls[2], { action: 'kitchenOverview', op: 'ranking' })
+  page.toggleTools()
+  page.toggleModel()
+  page.typeDraft(type('看看菜品排行'))
+  await page.send()
+  assert.deepEqual(calls.at(-1), { action: 'kitchenOverview', op: 'ranking' })
+})
+
+test('模型选中查新菜后调用联网工具，卡片只给确认入口', async () => {
+  const { page, calls } = harness({
+    info: () => ({ modelAvailable: true, kitchenAvailable: true, modelProvider: 'deepseek-flash' }),
+    chat: () => ({ lookup: { task: 'dish', name: '可乐鸡翅' } }),
+    smartLookup: () => ({ reply: '已填参考材料', dishDraft: { name: '可乐鸡翅', ingredients: ['鸡翅'] } })
+  })
+  await page.onShow()
+  page.typeDraft(type('菜单里新增可乐鸡翅'))
+  await page.send()
+  assert.equal(calls.at(-1).op, 'smartLookup')
+  assert.equal(page.data.assistantDishDraft.name, '可乐鸡翅')
+  assert.equal(calls.some(call => call.op === 'apply'), false)
+})
+
+test('聪明模式保留推荐与实际保存的菜品，确认卡可见且没有自动写入', async () => {
+  const context = { kind: 'recommendations', dishIds: ['egg', 'wing', 'dumpling'], mealType: 'dinner' }
+  const { page, calls, app, navigation, scroll } = harness({
+    info: () => ({ modelAvailable: true, kitchenAvailable: true, modelProvider: 'deepseek-flash' }),
+    chat: ({ text }) => {
+      if (text.includes('推荐')) return { lookup: { task: 'recommend' } }
+      if (text.includes('菜单')) return { lookup: { task: 'dish', name: '奶茶' } }
+      return { reply: '好呀，布布先给你准备待确认单。', usedModel: true, proposal: preview }
+    },
+    smartLookup: ({ lookup }) => lookup.task === 'recommend'
+      ? { reply: '试试这几道', menuRecommendations: [{ id: 'dumpling', name: '饺子' }], kitchenContext: context }
+      : { reply: '草稿准备好啦', dishDraft: { name: '奶茶', ingredients: ['牛奶'] } }
+  })
+  async function send(text) {
+    page.typeDraft(type(text))
+    await page.send()
+  }
+  await page.onShow()
+  await send('推荐晚饭')
+  await send('除了饺子我都要')
+  assert.deepEqual(calls.at(-1).kitchenContext, context)
+  assert.equal(scroll.at(-1), '#assistant-order-preview')
+
+  await send('往菜单里加奶茶')
+  page.openDishDraft()
+  assert.match(navigation.at(-1), /dish-edit/)
+  const handedOff = app.globalData.assistantDishDraft
+  assert.equal(page.currentKitchenContext(), null)
+  handedOff.onSaved('actual-tea-id')
+  await send('加好了，现在你可以帮我下单吗')
+  assert.deepEqual(calls.at(-1).kitchenContext, { kind: 'addedDish', dishIds: ['actual-tea-id'] })
+  const recent = { kind: 'addedDish', dishIds: ['saved-in-management'] }
+  app.recentSavedKitchenDish = () => ({ value: recent, at: Date.now(), version: undefined })
+  page.onUnload()
+  await page.onShow()
+  await send('马上点它')
+  assert.deepEqual(calls.at(-1).kitchenContext, recent)
+  app._sessionVersion = 2
+  handedOff.onSaved('old-id')
+  assert.equal(page.currentKitchenContext(), null)
+  assert.equal(calls.some(call => call.op === 'apply'), false)
+})
+
+test('搜菜结果用真实菜名显示，选择一项只准备这一道的确认单', async () => {
+  const match = [{ id:'classic',name:'红烧肉' },{ id:'quail',name:'鹌鹑蛋红烧肉' }]
+  const selected = { ...preview, dishes:[match[1]] }
+  const { page, calls, scroll } = harness({
+    chat: () => ({ reply:'布布找到了这些菜。',menuSearch:match }),
+    prepareMenuPick: () => ({ reply:'好呀，先给你准备这道菜。',proposal:selected })
+  })
+  await page.onShow()
+  page.pickMeal(tap({ meal:'dinner' }))
+  page.typeDraft(type('搜红烧肉'))
+  await page.send()
+  assert.deepEqual(page.data.menuSearch,match)
+  assert.equal(scroll.at(-1),'#assistant-web-result')
+  await page.pickMenuSearchDish(tap({id:'quail'}))
+  assert.deepEqual(calls.at(-1),{op:'prepareMenuPick',dishId:'quail',mealType:'dinner'})
+  assert.equal(page.data.proposal.dishSummary,'鹌鹑蛋红烧肉')
+  assert.equal(scroll.at(-1),'#assistant-order-preview')
+  assert.equal(calls.some(call=>call.op==='apply'),false)
+})
+
+test('聊天里的厨房工具能定位可见面板，重开换菜结果不会重复执行换菜', async () => {
+  const option = { id: 'first', dishes: [{ id: 'd1', name: '番茄炒蛋' }] }
+  const { page, calls, app, scroll, navigation } = harness({
+    info: () => ({ modelAvailable: true, modelProvider: 'deepseek-flash' }),
+    chat: ({ text }) => ({ reply: '入口就在这儿～', usedModel: true, panel: text === '换一道'
+      ? { name: 'swap', request: text } : { name: text === '没有打开呀？' ? 'ranking' : text } }),
+    kitchenOverview: ({ op }) => op === 'today' ? { date: '2026-12-03', meals: [] } : { mostOrdered: [], mostLiked: [] },
+    sharedMenu: ({ op }) => op === 'listSaved' ? { saved: [] } : { options: [option] }
+  })
+  app.globalData.db = {}
+  app.fetchAllCloudDishes = async () => [{ _id: 'd1', name: '番茄炒蛋' }]
+  await page.onShow()
+  for (const [tool, target, field] of [
+    ['today', '#assistant-overview', 'overviewMode'], ['ranking', '#assistant-overview', 'overviewMode'],
+    ['shared_menu', '#assistant-shared-menu', 'sharedMenuOpen'], ['saved_meals', '#assistant-saved-meals', 'savedMealsOpen'],
+    ['cook_notes', '#assistant-cook-notes', 'cookNotesOpen'], ['ingredients', null, 'ingredientsOpen']
+  ]) {
+    page.typeDraft(type(tool))
+    await page.send()
+    assert.ok(page.data[field], tool)
+    assert.ok(page.data.smartPanelLabel, tool)
+    if (target) assert.equal(scroll.at(-1), target, tool)
+    if (tool === 'ingredients') page.closeIngredients()
+  }
+  page.typeDraft(type('换一道'))
+  await page.send()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(calls.filter(call => call.op === 'swap').length, 1)
+  assert.equal(scroll.at(-1), '#assistant-shared-menu')
+  page.typeDraft(type('没有打开呀？'))
+  await page.send()
+  assert.match(page.data.messages.at(-1).text, /双人菜单/)
+  await page.retrySmartPanel()
+  assert.equal(calls.filter(call => call.op === 'swap').length, 1)
+  page.typeDraft(type('shopping'))
+  await page.send()
+  assert.match(navigation.at(-1), /cooking\?section=shopping/)
 })
 
 test('yesterday proposal stays a draft until explicit confirmation then updates cache', async () => {
@@ -90,10 +235,38 @@ test('yesterday proposal stays a draft until explicit confirmation then updates 
   assert.equal(page.data.proposal.mealLabel, '晚餐')
   await page.confirmProposal()
   assert.deepEqual(calls[2], { op: 'apply', token: 'a-token' })
-  assert.deepEqual(cache, [[{ data: order }]])
+  assert.deepEqual(cache, [[{ data: order }, null, true]])
   assert.equal(app.globalData.needRefreshOrders, true)
   assert.equal(page.data.proposal, null)
   assert.equal(page.data.messages.at(-1).text, '已加入')
+})
+
+test('取消当前未保存的卡只收起预览，取消刚保存的订单走单项确认', async () => {
+  const recent = { id: 'order1', date: preview.date, mealType: 'dinner', createTime: '2026-12-02T10:00:00.000Z' }
+  const cancellation = { ...preview, kind: 'cancel', orderId: recent.id, token: 'qa-exact-token', confirmed: true }
+  const { page, calls, app } = harness({
+    chat: ({ text, pendingOrderPreview }) => text !== '取消' ? { reply: '准备好啦', proposal: preview }
+      : pendingOrderPreview ? { reply: '布布把预览收起来啦。' } : { reply: '看看是不是刚才那单。', proposal: cancellation },
+    apply: () => ({ reply: '已取消', removedOrderId: recent.id })
+  })
+  app.recentKitchenOrder = () => recent
+  await page.onShow()
+  page.typeDraft(type('今晚吃番茄炒蛋'))
+  await page.send()
+  page.typeDraft(type('取消'))
+  await page.send()
+  assert.equal(calls.at(-1).pendingOrderPreview, true)
+  assert.equal(page.data.showCancelPicker, false)
+
+  page.typeDraft(type('取消'))
+  await page.send()
+  assert.deepEqual(calls.at(-1).recentOrder, recent)
+  assert.equal(calls.at(-1).pendingOrderPreview, undefined)
+  assert.equal(page.data.selectedCancelId, recent.id)
+  assert.equal(page.data.cancelChoices[0].statusLabel, '已确认')
+  assert.equal(calls.some(call => call.op === 'apply'), false)
+  await page.confirmCancelSelection()
+  assert.deepEqual(calls.at(-1), { op: 'apply', token: 'qa-exact-token' })
 })
 
 test('in-chat cancellation picker requires a selection and uses only its signed token', async () => {
@@ -222,21 +395,21 @@ test('tools default to a single collapsed entry; opening or closing never toggle
   const { page, calls, modals } = harness({ info: async () => ({ modelAvailable: true, modelProvider: 'deepseek-flash' }) })
   await page.onShow()
   assert.equal(page.data.toolsOpen, false)
-  assert.equal(page.data.modelConsent, false)
+  assert.equal(page.data.modelConsent, true)
   assert.equal(modals.length, 0)
   page.toggleTools()
   assert.equal(page.data.toolsOpen, true)
   assert.equal(calls.length, 1)
-  assert.equal(modals.length, 0)
+  assert.equal(page.data.modelConsent, true)
   page.toggleModel()
   assert.equal(page.data.modelConsent, false)
-  modals[0].success({ confirm: true })
   page.toggleTools()
   assert.equal(page.data.toolsOpen, false)
-  assert.equal(page.data.modelConsent, true)
+  assert.equal(page.data.modelConsent, false)
   page.toggleTools()
   page.toggleModel()
-  assert.equal(page.data.modelConsent, false)
+  assert.equal(page.data.modelConsent, true)
+  assert.equal(modals.length, 0)
 })
 
 
@@ -246,15 +419,13 @@ test('smart mode opens from the settings panel, and loading/offline states never
   assert.equal(a.page.data.toolsOpen,false)
   assert.equal(a.page.data.modelInfo,'ready')
   a.page.toggleModel()
-  assert.equal(a.modals.length,0)
+  assert.equal(a.page.data.modelConsent,true)
   a.page.toggleTools()
   a.page.toggleModel()
-  assert.equal(a.modals.length,1)
   assert.equal(a.page.data.modelConsent,false)
-  a.modals[0].success({ confirm:true })
-  assert.equal(a.page.data.modelConsent,true)
   a.page.toggleModel()
-  assert.equal(a.page.data.modelConsent,false)
+  assert.equal(a.page.data.modelConsent,true)
+  assert.equal(a.modals.length,0)
   const b=harness()
   await b.page.onShow()
   assert.equal(b.page.data.modelInfo,'unconfigured')
@@ -267,4 +438,102 @@ test('smart mode opens from the settings panel, and loading/offline states never
   c.page.toggleTools()
   c.page.toggleModel()
   assert.equal(c.modals.length,0)
+})
+
+test('厨房安排和排行问法打开本地数据卡片', async () => {
+  const { page, calls } = harness({
+    kitchenOverview: ({ op }) => op === 'today'
+      ? { date: '2026-12-03', cookName: '布布', meals: [{ mealType: 'dinner', confirmedDishes: [{ id: 'd1', name: '番茄炒蛋' }], draftOrders: [] }], missingIngredients: ['鸡蛋'], unknownDishes: [] }
+      : { startDate: '2026-11-06', endDate: '2026-12-03', mostOrdered: [{ id: 'd1', name: '番茄炒蛋', count: 3 }], mostLiked: [] }
+  })
+  await page.onShow()
+  page.typeDraft(type('今晚怎么安排？'))
+  await page.send()
+  assert.deepEqual(calls.at(-1), { action: 'kitchenOverview', op: 'today' })
+  assert.equal(page.data.overviewToday.cookName, '布布')
+  assert.equal(page.data.overviewToday.meals[0].confirmedLabel, '番茄炒蛋')
+  page.typeDraft(type('最近点得最多的是哪道菜？'))
+  await page.send()
+  assert.deepEqual(calls.at(-1), { action: 'kitchenOverview', op: 'ranking' })
+  assert.equal(page.data.overviewRanking.mostOrdered[0].count, 3)
+  assert.equal(page.data.draft, '')
+  assert.ok(!calls.some(call => call.op === 'chat'))
+})
+
+test('情侣身份变化时丢弃旧厨房卡片返回', async () => {
+  const account = { ...me }
+  let release
+  const { page } = harness({ kitchenOverview: () => new Promise(resolve => { release = resolve }) }, account)
+  await page.onShow()
+  const pending = page.openKitchenToday()
+  account.pairId = 'other-pair'
+  await page.onShow()
+  release({ date: '2026-12-03', cookName: '旧昵称' })
+  await pending
+  assert.equal(page.data.overviewMode, '')
+  assert.equal(page.data.overviewToday, null)
+  assert.equal(page.data.busy, '')
+})
+
+test('采购选择器读取未完成时可以返回，旧响应不重新打开弹窗', async () => {
+  let release
+  const { page } = harness({ data: () => new Promise(resolve => { release = resolve }) })
+  await page.onShow()
+  const pending = page.openIngredients()
+  assert.equal(page.data.ingredientsBusy, 'dishes')
+  page.closeIngredients()
+  assert.equal(page.data.ingredientsOpen, false)
+  assert.equal(page.data.busy, '')
+  release({ data: [{ _id: 'egg', name: '番茄炒蛋' }] })
+  await pending
+  assert.equal(page.data.ingredientsChoices.length, 0)
+})
+
+test('页面显示旧绑定时，采购选择器先刷新身份且不发起数据请求', async () => {
+  const account = { ...me }
+  const { page, calls } = harness({}, account)
+  await page.onShow()
+  account.paired = false
+  await page.openIngredients()
+  assert.equal(page.data.paired, false)
+  assert.equal(page.data.ingredientsOpen, false)
+  assert.equal(page.data.ingredientsBusy, '')
+  assert.equal(page.data.busy, '')
+  assert.equal(calls.some(call => call.action === 'data'), false)
+})
+
+test('采购加载超时恢复返回和重试，晚到的响应不覆盖错误', async () => {
+  let release
+  let expire
+  const { page } = harness({ data: () => new Promise(resolve => { release = resolve }) }, me, {
+    setTimeout: callback => { expire = callback }, clearTimeout() {}
+  })
+  await page.onShow()
+  const pending = page.openIngredients()
+  expire()
+  await pending
+  assert.equal(page.data.ingredientsBusy, '')
+  assert.match(page.data.ingredientsError, /超时/)
+  release({ data: [{ _id: 'egg', name: '番茄炒蛋' }] })
+  assert.equal(page.data.ingredientsChoices.length, 0)
+})
+
+test('聊天渲染菜品草稿，主动打开表单才给它传递草稿', async () => {
+  const account = { ...me, openId: 'real-openid' }
+  const dishDraft = { name: '可乐鸡翅', ingredients: ['鸡翅', '可乐'], description: '家常口味', cuisine: 'home' }
+  const { page, app, navigation, calls } = harness({
+    chat: () => ({ reply: '食材已备好', dishDraft, kitchenSources: [{ title: '食谱', url: 'https://example.com/recipe' }] })
+  }, account)
+  await page.onShow()
+  page.typeDraft(type('菜单里加一道可乐鸡翅'))
+  await page.send()
+  assert.equal(page.data.assistantDishDraft.name, '可乐鸡翅')
+  assert.equal(page.data.kitchenSources.length, 1)
+  assert.equal(navigation.length, 0)
+  assert.equal(app.globalData.assistantDishDraft, undefined)
+  page.openDishDraft()
+  assert.equal(navigation[0], '/pages/dish-edit/dish-edit?source=assistant')
+  assert.equal(app.globalData.assistantDishDraft.dish.name, '可乐鸡翅')
+  assert.equal(page.data.assistantDishDraft, null)
+  assert.equal(calls.some(call => call.action === 'data' || call.op === 'apply'), false)
 })

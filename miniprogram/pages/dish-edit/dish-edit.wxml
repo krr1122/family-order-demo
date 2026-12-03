@@ -3,6 +3,9 @@
 -->
 <view class="page-container">
   <view class="form-card card">
+    <view wx:if="{{assistantDraft}}" class="form-section">
+      <text class="form-hint">食材由布布根据参考资料填入。请核对种类和用量，再确认加入共享菜单。</text>
+    </view>
     <!-- 图片上传 -->
     <view class="form-section">
       <text class="form-label">菜品图片</text>
@@ -60,8 +63,8 @@
 
   <!-- 保存按钮 -->
   <view class="save-area">
-    <button class="btn-primary save-btn" bindtap="saveDish" disabled="{{saving}}">
-      {{saving ? '保存中...' : (isEdit ? '更新菜品' : '添加菜品')}}
+    <button class="btn-primary save-btn" bindtap="saveDish" disabled="{{saving || loadFailed}}">
+      {{saving ? '保存中...' : (isEdit ? '更新菜品' : (assistantDraft ? '确认新增' : '添加菜品'))}}
     </button>
   </view>
 

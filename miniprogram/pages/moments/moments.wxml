@@ -15,8 +15,8 @@
     <view class="panel">
       <view class="panel-title">留一条</view>
       <view class="segment" aria-label="选择要发表的内容">
-        <button class="segment-btn {{formMode === 'review' ? 'segment-current' : ''}}" data-mode="review" bindtap="chooseForm" disabled="{{busy}}">评菜</button>
-        <button class="segment-btn {{formMode === 'mood' ? 'segment-current' : ''}}" data-mode="mood" bindtap="chooseForm" disabled="{{busy}}">写心情</button>
+        <button class="segment-btn {{formMode === 'review' ? 'segment-current' : ''}}" data-mode="review" bindtap="chooseForm" disabled="{{busy}}" aria-pressed="{{formMode === 'review'}}"><text class="moments-button-label">评菜</text></button>
+        <button class="segment-btn {{formMode === 'mood' ? 'segment-current' : ''}}" data-mode="mood" bindtap="chooseForm" disabled="{{busy}}" aria-pressed="{{formMode === 'mood'}}"><text class="moments-button-label">写心情</text></button>
       </view>
       <view wx:if="{{formMode === 'review'}}" class="form">
         <picker mode="selector" range="{{dishes}}" range-key="name" value="{{reviewDishIndex}}" bindchange="selectReviewDish" disabled="{{busy || !dishes.length}}">
@@ -61,10 +61,10 @@
     <view class="panel">
       <view class="panel-top">
         <view class="panel-title">我们的记录</view>
-        <button class="flat" bindtap="refresh" loading="{{loading}}" disabled="{{loading || busy}}">刷新</button>
+        <button class="flat" bindtap="refresh" loading="{{loading}}" disabled="{{loading || busy}}"><text class="moments-button-label">刷新</text></button>
       </view>
       <view class="segment" aria-label="按类型筛选记录">
-        <button wx:for="{{filters}}" wx:key="key" data-key="{{item.key}}" class="segment-btn {{filter === item.key ? 'segment-current' : ''}}" bindtap="chooseFilter">{{item.name}}</button>
+        <button wx:for="{{filters}}" wx:key="key" data-key="{{item.key}}" class="segment-btn {{filter === item.key ? 'segment-current' : ''}}" bindtap="chooseFilter" aria-pressed="{{filter === item.key}}"><text class="moments-button-label">{{item.name}}</text></button>
       </view>
       <view wx:if="{{readError}}" class="section-tip error-text" role="alert">{{readError}}</view>
       <view wx:elif="{{loading && !visibleEntries.length}}" class="empty muted">正在加载两个人的记录…</view>

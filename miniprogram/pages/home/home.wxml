@@ -1,8 +1,10 @@
 <view class="home">
   <image class="bg" src="/images/bg.jpg" mode="aspectFill" />
   <view class="bg-mask"></view>
-  <view class="content">
-    <button class="home-account" bindtap="openAccount" aria-label="我的账号">我的</button>
+  <view class="content" style="--home-account-top: {{accountTop}}px;">
+    <view class="home-toolbar">
+      <button class="home-account" bindtap="openAccount" aria-label="我的账号">我的</button>
+    </view>
     <view class="hero">
       <view class="hero-title">一二布布厨房</view>
       <view class="hero-sub">{{account && account.paired ? '今天一起做顿好吃的' : '今天谁下厨？'}}</view>
@@ -12,12 +14,12 @@
         <view class="daily-cook-title">今天谁做饭？</view>
         <button class="daily-cook-refresh" bindtap="refreshCook" disabled="{{cookBusy}}">刷新</button>
       </view>
-      <view class="daily-cook-status">{{assignment ? assignment.displayName + ' 今天做饭' : (cookKnown ? '今天还没安排' : '正在同步今天的安排')}}</view>
+      <view wx:if="{{cookBusy && !cookKnown}}" class="daily-cook-status">正在同步今天的安排</view>
       <view class="daily-cook-options">
         <button class="daily-cook-choice {{assignment && assignment.memberId === account.memberId ? 'daily-cook-selected' : ''}}" data-member="{{account.memberId}}" bindtap="selectCook" disabled="{{cookBusy}}">{{account.displayName}}（我）</button>
         <button class="daily-cook-choice {{assignment && assignment.memberId === account.partnerMemberId ? 'daily-cook-selected' : ''}}" data-member="{{account.partnerMemberId}}" bindtap="selectCook" disabled="{{cookBusy}}">{{account.partnerDisplayName}}</button>
       </view>
-      <view class="daily-cook-note">{{cookError || '双方都可以随时更改。'}}</view>
+      <view wx:if="{{cookError}}" class="daily-cook-note" role="alert">{{cookError}}</view>
     </view>
     <view class="cards">
       <button class="role-card" hover-class="role-card-hover" data-role="cook" bindtap="openRole">
@@ -34,14 +36,13 @@
     <button class="couple-entry" bindtap="openCouple" hover-class="role-card-hover">
       <view class="couple-entry-copy">
         <view class="couple-entry-title">{{account && account.paired ? '厨房动态' : '情侣厨房'}}</view>
-        <view class="couple-entry-status">{{statusText}}</view>
+        <view wx:if="{{!account || !account.paired}}" class="couple-entry-status">{{statusText}}</view>
       </view>
       <text class="couple-entry-arrow">›</text>
     </button>
     <button wx:if="{{account && account.paired}}" class="couple-entry moments-entry" bindtap="openMoments" hover-class="role-card-hover">
       <view class="couple-entry-copy">
         <view class="couple-entry-title">情侣空间</view>
-        <view class="couple-entry-status">菜品红心 · 评价 · 心情</view>
       </view>
       <text class="couple-entry-arrow">›</text>
     </button>

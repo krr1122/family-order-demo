@@ -3,7 +3,7 @@ const CLOUD_ENV_ID = ''
 const MENU = require('./config/menu.js')
 const dishPhotos = require('./config/dish-photos.js')
 const kitchenDb = require('./services/kitchen-db.js')
-const scopedKeys = ['dishes', 'orders', 'pendingDeletions', 'shoppingPicked']
+const scopedKeys = ['dishes', 'orders', 'pendingDeletions', 'shoppingPicked', 'assistantSmartMode']
 
 App({
   onLaunch: function () {
@@ -41,11 +41,14 @@ App({
     this._orderSnapshot = (this._orderSnapshot || 0) + 1
     wx.removeStorageSync('coupleSignedInV2')
     var that = this
-    if (this.getAccount()) scopedKeys.forEach(function (key) { that.removeStorageSync(key) })
+    if (this.getAccount()) scopedKeys.filter(function (key) { return key !== 'assistantSmartMode' }).forEach(function (key) { that.removeStorageSync(key) })
     this.globalData.account = null
     this.globalData.db = null
     this.globalData.cloudReady = false
     this.globalData.cloudSyncPromise = null
+    this.globalData.assistantDishDraft = null
+    this._lastKitchenOrder = null
+    this._lastSavedKitchenDish = null
     this.globalData.needRefresh = false
     this.globalData.needRefreshOrders = false
   },
@@ -159,7 +162,7 @@ App({
     return this.getStorageSync('orders') || []
   },
 
-  cacheOrderResult: function (result, orderId) {
+  cacheOrderResult: function (result, orderId, rememberForAssistant = false) {
     this._orderSnapshot = (this._orderSnapshot || 0) + 1
     var order = result.data
     var id = order ? order._id : orderId
@@ -167,6 +170,42 @@ App({
     var orders = (this.getStorageSync('orders') || []).filter(function (row) { return row._id !== id })
     if (order) orders.push(order)
     this.setStorageSync('orders', orders)
+    if (!order && this._lastKitchenOrder && this._lastKitchenOrder.order.id === id) this._lastKitchenOrder = null
+    const account = this.getAccount()
+    if (rememberForAssistant && order && account && account.paired && order.creatorOpenId === account.openId &&
+        typeof order.createTime === 'string' && order.createTime) {
+      this._lastKitchenOrder = {
+        version: this._sessionVersion, pairId: account.pairId, openId: account.openId, at: Date.now(),
+        order: { id, date: order.date, mealType: order.mealType, createTime: order.createTime }
+      }
+    }
+  },
+
+  recentKitchenOrder: function () {
+    const recent = this._lastKitchenOrder
+    const account = this.getAccount()
+    if (recent && account && account.paired && recent.version === this._sessionVersion &&
+        recent.pairId === account.pairId && recent.openId === account.openId && Date.now() - recent.at < 10 * 60 * 1000) {
+      return recent.order
+    }
+    return null
+  },
+
+  rememberSavedKitchenDish: function (id) {
+    const account = this.getAccount()
+    if (typeof id !== 'string' || !id || !account || !account.paired) return
+    this._lastSavedKitchenDish = {
+      value: { kind: 'addedDish', dishIds: [id] },
+      version: this._sessionVersion, pairId: account.pairId, openId: account.openId, at: Date.now()
+    }
+  },
+
+  recentSavedKitchenDish: function () {
+    const recent = this._lastSavedKitchenDish
+    const account = this.getAccount()
+    if (recent && account && account.paired && recent.version === this._sessionVersion &&
+        recent.pairId === account.pairId && recent.openId === account.openId) return recent
+    return null
   },
 
   decorateDishes: function (dishes) {

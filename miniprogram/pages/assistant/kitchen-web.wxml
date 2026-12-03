@@ -1,0 +1,33 @@
+<view wx:if="{{menuSearch.length}}" class="assistant-proposal">
+  <view class="assistant-panel-title proposal-title">菜单搜索结果</view>
+  <view wx:for="{{menuSearch}}" wx:key="id" class="web-menu-row menu-search-row">
+    <view class="web-menu-dish">{{item.name}}</view>
+    <button class="assistant-secondary menu-search-pick" bindtap="pickMenuSearchDish" data-id="{{item.id}}" disabled="{{busy}}" aria-label="选择{{item.name}}">
+      <text class="assistant-button-label">选择</text>
+    </button>
+  </view>
+</view>
+
+<view wx:if="{{showMenuRecommendations}}" class="assistant-proposal">
+  <view class="assistant-panel-title proposal-title">从你们的菜单里选</view>
+  <view wx:for="{{menuRecommendations}}" wx:key="id" class="web-menu-row">
+    <view class="web-menu-dish">{{item.name}}</view>
+    <view class="assistant-help">{{item.reason}}</view>
+  </view>
+  <button class="assistant-secondary web-menu-action" bindtap="goRecommendedMenu">打开菜谱</button>
+</view>
+
+<view wx:if="{{assistantDishDraft}}" class="assistant-proposal">
+  <view class="assistant-panel-title proposal-title">{{assistantDishDraft.name}} · 待确认</view>
+  <view class="assistant-help">食材和用量可以修改，确认后会加入你们的共享菜单。</view>
+  <view class="web-menu-ingredients">
+    <text wx:for="{{assistantDishDraft.ingredients}}" wx:key="*this" class="web-menu-ingredient">{{item}}</text>
+  </view>
+  <button class="assistant-primary web-menu-action" bindtap="openDishDraft" disabled="{{busy}}">核对并添加</button>
+</view>
+
+<view wx:if="{{showKitchenSources}}" class="web-menu-sources">
+  <view class="assistant-help">本次查阅 · 点标题复制链接</view>
+  <button wx:for="{{kitchenSources}}" wx:key="url" class="web-menu-source" data-index="{{index}}"
+    bindtap="copyKitchenSource">{{item.title}}</button>
+</view>

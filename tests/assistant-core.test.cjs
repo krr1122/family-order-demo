@@ -134,3 +134,24 @@ test('cancellation choices list only the sender’s orders, and stale confirmed 
   assert.ok((await call('b','data',{collection:'orders',op:'get',id:peer})).data)
   assert.equal((await chat('a','取消昨天晚餐')).proposal,undefined)
 })
+
+test('菜品做法需本次同意，查询已登记配料时不调用模型', async () => {
+  const { chat, modelCalls } = await fixture()
+  const consent = { modelConsent: true, modelProvider: 'deepseek-flash' }
+  const recipe = '我想吃番茄炒蛋，怎么做？'
+  const off = await chat('a', recipe)
+  assert.match(off.reply, /开启.*聪明模式/)
+  assert.equal(off.proposal, undefined)
+  assert.deepEqual(modelCalls, [])
+  const metadata = await chat('a', '番茄炒蛋有哪些配料？', consent)
+  assert.match(metadata.reply, /番茄、鸡蛋/)
+  assert.deepEqual(modelCalls, [])
+  const on = await chat('a', recipe, consent)
+  assert.equal(on.usedModel, true)
+  assert.equal(on.proposal, undefined)
+  assert.deepEqual(modelCalls, [recipe.normalize('NFKC')])
+  const substitution = '没有番茄，可以用什么食材替代？'
+  const next = await chat('b', substitution, consent)
+  assert.equal(next.usedModel, true)
+  assert.deepEqual(modelCalls, [recipe.normalize('NFKC'), substitution.normalize('NFKC')])
+})

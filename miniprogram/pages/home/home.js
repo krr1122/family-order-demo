@@ -11,8 +11,16 @@ const SIGNED_IN_KEY = 'coupleSignedInV2'
 
 Page({
   data: {
-    cloudConfigured: false, account: null, statusText: '本机体验',
+    cloudConfigured: false, account: null, statusText: '本机体验', accountTop: 24,
     assignment: null, cookKnown: false, cookBusy: false, cookError: ''
+  },
+
+  onLoad() {
+    const { statusBarHeight = 20, safeArea } = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
+    const safeTop = Math.max(statusBarHeight, safeArea ? safeArea.top : 0)
+    const capsule = wx.getMenuButtonBoundingClientRect && wx.getMenuButtonBoundingClientRect()
+    const alignedTop = capsule && capsule.height > 0 ? capsule.top + (capsule.height - 44) / 2 : safeTop + 4
+    this.setData({ accountTop: Math.max(safeTop, Math.round(alignedTop)) })
   },
 
   onShow() {

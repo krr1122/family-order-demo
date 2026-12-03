@@ -49,8 +49,15 @@ Page({
     if (today !== this.data.today) {
       this.setData({ today: today })
     }
-    // 智能日期定位：如果今天无订单但有未来预定，自动跳转到最近的预定日期
-    this.smartDateNavigate()
+    const target = app.globalData.kitchenOrderTarget
+    app.globalData.kitchenOrderTarget = null
+    if (target && target.version === app._sessionVersion) {
+      this.setData({ selectedDate: target.date, currentTab: target.mealType })
+      this.updateDateLabel()
+    } else {
+      // 如果当前无订单，定位到最近的预订日期。
+      this.smartDateNavigate()
+    }
     this.loadTodayOrders()
     if (this.data.historyDate) {
       this.loadHistory()
@@ -248,7 +255,7 @@ Page({
     this.setData({ confirming: true })
     try {
       var result = await app.coupleAction(action, payload)
-      app.cacheOrderResult(result, payload.orderId)
+      app.cacheOrderResult(result, payload.orderId, action === 'confirmOrder' && result.changed === true)
       app.globalData.needRefreshOrders = true
       wx.showToast({ title: message, icon: 'success' })
     } catch (err) {

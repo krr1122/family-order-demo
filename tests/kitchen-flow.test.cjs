@@ -31,7 +31,7 @@ function phone(id, serve, demo = false) {
   function evaluate(relative, globals) {
     const file = path.join(root, relative)
     let source = fs.readFileSync(file, 'utf8')
-    if (relative === 'app.js') source = source.replace(/const CLOUD_ENV_ID = '.*'/, demo ? "const CLOUD_ENV_ID = ''" : "const CLOUD_ENV_ID = 'test-cloud-env'")
+    if (relative === 'app.js') source = source.replace(/const CLOUD_ENV_ID = '.*'/, "const CLOUD_ENV_ID = '" + (demo ? '' : 'simulated-kitchen-test') + "'")
     vm.runInNewContext(source, { wx, getApp: () => app, require: createRequire(file), console, ...globals }, { filename: file })
   }
   evaluate('app.js', { App: definition => { app = definition } })
@@ -86,6 +86,9 @@ test('two simulated phones from app launch through menu, confirm, cooking, list 
   assert.equal(orders.data.pendingTotal, '5.00')
   await orders.confirmOrder()
   assert.equal(b.app.getStorageSync('orders')[0].confirmed, true)
+  assert.equal(b.app.recentKitchenOrder().id, b.app.getStorageSync('orders')[0]._id)
+  assert.equal(b.app.recentKitchenOrder().mealType, 'breakfast')
+  assert.equal(a.app.recentKitchenOrder(), null)
   await cooking.syncCooking()
   assert.equal(cooking.data.totalDishes, 1)
   assert.equal(cooking.data.ingredients.length, 2)
@@ -103,6 +106,8 @@ test('two simulated phones from app launch through menu, confirm, cooking, list 
   assert.equal(orders.data.todayDishes.length, 0)
   assert.equal(b.app.getStorageSync('orders').length, 0)
   assert.equal(b.storage.get('orders')[0].date, '1999-01-01')
+  b.app.clearSession()
+  assert.equal(b.app.recentKitchenOrder(), null)
 })
 test('local demo initializes defaults and preserves custom pictures without syncing', () => {
   const { app } = phone('demo', () => assert.fail('Unexpected cloud call'), true)

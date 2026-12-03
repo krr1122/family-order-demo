@@ -22,7 +22,6 @@
   z-index: 1;
   background: linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.22) 45%, rgba(0,0,0,0.55) 100%);
 }
-/* 内容：垂直居中 */
 .content {
   position: relative;
   z-index: 2;
@@ -31,104 +30,107 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 140rpx 56rpx 90rpx;
+  padding: calc(var(--home-account-top) + 56px) 40rpx calc(60rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
+}
+.home-toolbar {
+  position: absolute;
+  top: var(--home-account-top);
+  left: 40rpx;
+  right: 40rpx;
+  max-width: 690rpx;
+  margin: 0 auto;
+  display: flex;
+  justify-content: flex-start;
+}
+.home-toolbar button.home-account {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 58px;
+  height: 44px;
+  margin: 0;
+  padding: 0 14px;
+  border: 1rpx solid rgba(255,255,255,.64);
+  border-radius: 999rpx;
+  box-sizing: border-box;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  color: #5d3b25;
+  background: rgba(255,247,235,.95);
 }
 .hero {
   text-align: center;
-  margin-bottom: 64rpx;
+  margin-bottom: 44rpx;
 }
 .hero-title {
-  font-size: 64rpx;
+  font-size: 60rpx;
   font-weight: 600;
   color: #fff;
-  letter-spacing: 8rpx;
+  letter-spacing: 4rpx;
   text-shadow: 0 4rpx 20rpx rgba(0,0,0,0.65);
 }
 .hero-sub {
   font-size: 30rpx;
   color: rgba(255,255,255,0.88);
-  margin-top: 20rpx;
-  letter-spacing: 4rpx;
+  margin-top: 14rpx;
+  letter-spacing: 2rpx;
   text-shadow: 0 2rpx 10rpx rgba(0,0,0,0.65);
 }
-/* 两个大按钮 */
+
 .cards {
   width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-.role-card {
-  width: 71%;
-  background: rgba(255,255,255,0.95);
-  border-radius: 36rpx;
-  padding: 26rpx 26rpx 32rpx;
-  margin-bottom: 34rpx;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  box-shadow: 0 16rpx 48rpx rgba(0,0,0,0.35);
-  transition: transform 0.2s;
-}
-.role-card:last-child {
-  margin-bottom: 0;
-}
-.role-card-hover {
-  transform: scale(0.96);
-}
-.role-img {
-  width: 220rpx;
-  height: 220rpx;
-  border-radius: 22rpx;
-  margin-bottom: 20rpx;
-  background: #f0f0f0;
-}
-.role-name {
-  font-size: 39rpx;
-  font-weight: 600;
-  letter-spacing: 4rpx;
-  /* 两个按钮统一用同一个颜色（原来一深一浅） */
-  color: #aa6a2c;
-}
-.role-desc {
-  font-size: 22rpx;
-  color: #8a8a8a;
-  margin-top: 12rpx;
-}
-
-/* 两个角色在同一层级，情侣入口在首屏独立呈现。 */
-.content { padding: 120rpx 40rpx calc(60rpx + env(safe-area-inset-bottom)); }
-.hero { margin-bottom: 44rpx; }
-.hero-title { font-size: 60rpx; letter-spacing: 4rpx; }
-.hero-sub { margin-top: 14rpx; letter-spacing: 2rpx; }
-.cards {
   max-width: 690rpx;
-  flex-direction: row;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28rpx;
   align-items: stretch;
-  justify-content: space-between;
 }
-.role-card {
-  width: 48%;
+.cards button.role-card {
+  width: 100%;
+  min-width: 0;
   margin: 0;
   padding: 18rpx 18rpx 24rpx;
   border: 0;
-  line-height: 1.35;
+  border-radius: 30rpx;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.35;
+  background: rgba(255,255,255,.96);
+  box-shadow: 0 8rpx 30rpx rgba(44,28,18,.24);
+  transition: transform 0.2s;
 }
-.role-card::after, .couple-entry::after { border: 0; }
-.role-img { width: 100%; height: 230rpx; margin-bottom: 15rpx; }
-.role-name { font-size: 32rpx; letter-spacing: 1rpx; }
-.role-desc { margin-top: 8rpx; }
-.couple-entry {
-  width: 100%; max-width: 690rpx;
-  display: flex; justify-content: space-between; align-items: center;
-  margin: 28rpx 0 0; padding: 20rpx 30rpx;
-  border-radius: 26rpx; text-align: left;
-  color: var(--brand); background: rgba(255,255,255,0.95);
+.home-account::after, .role-card::after, .couple-entry::after { border: 0; }
+.role-card-hover { transform: scale(0.96); }
+.role-img {
+  width: 100%;
+  height: 230rpx;
+  margin-bottom: 15rpx;
+  border-radius: 22rpx;
+  background: #f5ece1;
+}
+.role-name { font-size: 32rpx; font-weight: 600; letter-spacing: 1rpx; color: #aa6a2c; }
+.role-desc { font-size: 22rpx; color: #715f53; margin-top: 8rpx; }
+.content button.couple-entry {
+  width: 100%;
+  max-width: 690rpx;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 24rpx 0 0;
+  padding: 20rpx 30rpx;
+  border-radius: 26rpx;
+  box-sizing: border-box;
+  text-align: left;
+  color: var(--brand);
+  background: rgba(255,255,255,.95);
   line-height: 1.35;
 }
-.moments-entry { margin-top: 16rpx; }
+.content button.moments-entry { margin-top: 16rpx; }
 .couple-entry-copy { min-width: 0; word-break: break-word; }
 .couple-entry-title { font-size: 30rpx; font-weight: 600; }
 .couple-entry-status { font-size: 23rpx; color: #666; margin-top: 5rpx; }
@@ -144,25 +146,22 @@
 .daily-cook-title { font-size: 32rpx; font-weight: 600; }
 .daily-cook-status { font-size: 26rpx; color: #333; margin-top: 10rpx; word-break: break-word; }
 .daily-cook-note { font-size: 23rpx; color: #666; margin-top: 12rpx; }
-.daily-cook-options { display: flex; justify-content: space-between; margin-top: 18rpx; align-items: stretch; }
+.daily-cook-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20rpx;
+  margin-top: 18rpx;
+  align-items: stretch;
+}
 .daily-cook-refresh, .daily-cook-choice {
   margin: 0; padding: 12rpx 14rpx; box-sizing: border-box;
   line-height: 1.4; color: var(--brand); background: #f5ece1;
 }
 .daily-cook-refresh::after, .daily-cook-choice::after { border: 0; }
 .daily-cook-refresh { font-size: 24rpx; border-radius: 12rpx; }
-.daily-cook-choice {
-  width: 48%; min-height: 72rpx; border-radius: 16rpx;
+.daily-cook-options button.daily-cook-choice {
+  width: 100%; min-width: 0; min-height: 72rpx; border-radius: 16rpx;
   font-size: 26rpx; font-weight: 600; word-break: break-word;
   display: flex; align-items: center; justify-content: center;
 }
 .daily-cook-selected { color: #fff; background: var(--brand); }
-
-.home-account {
-  position: absolute; z-index: 3; top: 38rpx; right: 40rpx;
-  margin: 0; min-height: 64rpx; padding: 9rpx 25rpx;
-  border: 1rpx solid rgba(255,255,255,.55); border-radius: 999rpx;
-  line-height: 1.6; font-size: 25rpx; font-weight: 600;
-  color: #fff; background: rgba(74,53,39,.52);
-}
-.home-account::after { border: 0; }

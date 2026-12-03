@@ -3,7 +3,9 @@ const crypto = require('crypto')
 const { createMoments } = require('./moments')
 const { createPhoneBindings, PHONE_BINDINGS } = require('./phone')
 const { createAssistant } = require('./assistant')
+const { safeText } = require('./deepseek')
 const { createSharedMenu } = require('./shared-menu')
+const { createKitchenOverview } = require('./kitchen-overview')
 const { createMenuShopping } = require('./menu-shopping')
 const { createCookNotes } = require('./cook-notes')
 
@@ -174,7 +176,7 @@ async function fetchDoc(handle, collection, id) {
   }
 }
 function createService(db, {
-  now = Date.now, log = console, getTempFileURL, storageEnv, phoneEnv, requestPhone, assistantEnv, assistantModel
+  now = Date.now, log = console, getTempFileURL, storageEnv, phoneEnv, requestPhone, assistantEnv, assistantModel, assistantKitchen
 } = {}) {
   const withTransaction = async (operation) => {
     for (let attempt = 0; ; attempt++) {
@@ -743,10 +745,11 @@ function createService(db, {
   })
   const phones = createPhoneBindings({ db, env: phoneEnv, now, check, withTransaction, fetchDoc, accountId, requestPhone })
   // Only space requests by three seconds across cloud instances. No daily count or chat text is persisted.
-  const limitedAssistantModel = typeof assistantModel === 'function' ? async (text, openId) => {
-    if (typeof openId !== 'string' || !require('./deepseek').safeText(text)) return ''
+  const limitAssistant = (provider, channel = 'chat') => typeof provider === 'function' ? async (input, openId, options) => {
+    const text = typeof input === 'string' ? input : input.text
+    if (typeof openId !== 'string' || !safeText(text)) return { error: 'private' }
     const clock = now()
-    const key = codeHash('assistant-model-interval', accountId(openId))
+    const key = channel === 'chat' ? codeHash('assistant-model-interval', accountId(openId)) : codeHash('assistant-web-interval', accountId(openId))
     const allowed = await withTransaction(async (tx) => {
       const prior = await fetchDoc(tx, COLLECTIONS.assistantActions, key)
       if (prior && clock - prior.lastCall < 3000) return 'interval'
@@ -756,19 +759,26 @@ function createService(db, {
       } })
       return true
     })
-    return allowed === true ? assistantModel(text) : { limited: allowed }
+    if (allowed !== true) return { limited: allowed }
+    return options ? provider(input, options) : provider(input)
   } : null
+  const kitchenDeps = { db, withTransaction, time, now, fetchDoc, recordKey, codeHash,
+    memberOf, memberName, getPartner, accountId, collections: COLLECTIONS,
+    check, invalid, validate, addActivity, appendAssistantDishes, getAssistantOrder, publicRecord }
+  const sharedMenu = createSharedMenu(kitchenDeps)
+  const kitchenOverview = createKitchenOverview({ ...kitchenDeps, readDailyCook: dailyCook })
   const assistant = createAssistant({
     db, withTransaction, time, now, check, invalid, fetchDoc, recordKey,
     memberOf, memberName, accountId, collections: COLLECTIONS,
     appendAssistantDishes, cancelAssistantOrder, getAssistantOrder, orderFingerprint,
     readDailyCook: (openId, date) => dailyCook({ op: 'get', date }, openId),
-    assistantOptions: { hmacKey: assistantEnv && assistantEnv.BUBU_ASSISTANT_HMAC_KEY, model: limitedAssistantModel }
+    getSavedMeal: (name, openId) => sharedMenu({ op: 'previewSaved', name, allowPrefix: true }, openId),
+    assistantOptions: {
+      hmacKey: assistantEnv && assistantEnv.BUBU_ASSISTANT_HMAC_KEY,
+      model: limitAssistant(assistantModel),
+      kitchen: limitAssistant(assistantKitchen, 'web')
+    }
   })
-  const kitchenDeps = { db, withTransaction, time, now, fetchDoc, recordKey, codeHash,
-    memberOf, memberName, getPartner, accountId, collections: COLLECTIONS,
-    check, invalid, validate, addActivity, appendAssistantDishes, getAssistantOrder, publicRecord }
-  const sharedMenu = createSharedMenu(kitchenDeps)
   const menuShopping = createMenuShopping(kitchenDeps)
   const cookNotes = createCookNotes(kitchenDeps)
   return async function serve(event, openId, context) {
@@ -793,6 +803,7 @@ function createService(db, {
         case 'join': body = await join(event, openId); break
         case 'activity': body = await activity(event, openId); break
         case 'sharedMenu': body = await sharedMenu(event, openId); break
+        case 'kitchenOverview': body = await kitchenOverview(event, openId); break
         case 'menuShopping': body = await menuShopping(event, openId); break
         case 'cookNotes': body = await cookNotes(event, openId); break
         case 'assistant': body = await assistant(event, openId); break

@@ -33,8 +33,9 @@ Page({
     loading: true
   },
 
-  onLoad() {
+  onLoad(options = {}) {
     if (!app.canEnterKitchen()) return
+    this._openShopping = options.section === 'shopping'
     // 自定义导航栏高度 = 状态栏 + 44px（微信标准）
     try {
       const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
@@ -46,6 +47,10 @@ Page({
     if (!app.canEnterKitchen()) return
     this.refresh()
     this.syncCooking()
+  },
+
+  onReady() {
+    if (this._openShopping) wx.pageScrollTo({ selector: '#shopping-list', duration: 0 })
   },
 
   async onPullDownRefresh() {

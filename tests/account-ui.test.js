@@ -204,7 +204,7 @@ test('preset picker only accepts local avatars, displays partner avatar, and sav
     avatar: ({ avatarChoice }) => ({ account: { ...account, avatarChoice, partnerAvatarChoice: 'yier' } })
   } })
   await page.onShow()
-  assert.equal(page.data.account.partnerPortrait, '/images/role-order.jpg')
+  assert.equal(page.data.account.partnerPortrait, '/images/avatars/yier.jpg')
   await page.chooseAvatar({ currentTarget: { dataset: { avatar: 'https://invalid.example' } } })
   await page.chooseAvatar({ currentTarget: { dataset: { avatar: 'yier' } } })
   assert.equal(page.data.account.avatarChoice, 'yier')

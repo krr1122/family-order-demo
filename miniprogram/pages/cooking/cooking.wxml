@@ -47,7 +47,7 @@
   </view>
 
   <!-- 要买的食材 -->
-  <view class="section">
+  <view id="shopping-list" class="section">
     <view class="section-title">
       <text>🛒 要买的食材</text>
       <text wx:if="{{hasIngredients}}" class="clear-btn" bindtap="clearPicked">清空勾选</text>

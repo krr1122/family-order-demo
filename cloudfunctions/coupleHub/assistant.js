@@ -1,13 +1,18 @@
 'use strict'
-const { MODEL: MODEL_PROVIDER } = require('./deepseek')
+const { MODEL: MODEL_PROVIDER, safeText } = require('./deepseek')
 const crypto = require('crypto')
+const { createAssistantMenu } = require('./assistant-menu')
+const { SMART_TOOLS, validatedTool } = require('./assistant-tools')
 const ASSISTANT_PREFS = 'bubu_assistant_prefs'
 const ACTION_TTL = 5 * 60 * 1000
 const MAX_PREFS = 40
 const MAX_FUTURE = 30
 const DAY = 86400000
+const CANCEL_NEGATED = /(?:别|不要|不想|不必|不用)(?:你)?(?:帮我)?(?:取消|撤销|撤掉|退掉|删掉|删除)/
 const MEAL_LABEL = { breakfast: '午餐', dinner: '晚餐' }
 const CUISINE_LABEL = { home: '家常菜', staple: '主食', drink: '饮品', dessert: '甜点', snack: '小吃', fruit: '水果' }
+const PANEL_LABEL = { today: '今日厨房', ranking: '菜品排行', shared_menu: '双人菜单', swap: '双人菜单',
+  saved_meals: '收藏的搭配', ingredients: '食材与采购', cook_notes: '做菜备注', shopping: '采购清单' }
 const HELP = '我是布布小助手，你们俩的厨房管家。试试「今天谁做饭」「今晚吃啥」「晚饭和昨天一样」，或者直接报菜名。我会先给你看清楚，再动你的订单。'
 
 function chinaDate(ms) { return new Date(ms + 8 * 3600000).toISOString().slice(0, 10) }
@@ -52,6 +57,14 @@ function identifyDay(text, today) {
   return { date: today, explicit: false }
 }
 function sameAsYesterday(text) { return /(?:跟|和|照|像)昨天(?:的?(?:午餐|午饭|晚餐|晚饭|那顿))?(?:一样|相同|来|照旧)|(?:昨天|昨日)(?:的?(?:午餐|午饭|晚餐|晚饭))?(?:一样|照旧|原样)|按(?:照)?昨天/.test(text) }
+
+function savedMealRequest(text) {
+  const saved = /^(?:布布[,:，： ]*)?(?:请|帮我)?(?:(今天|明天)?(午餐|午饭|晚餐|晚饭|今晚)?)?(?:按|照(?:着)?|复用)(?:一下)?\s*[「"“]?([^「」"“”？?。！!，,]{1,20}?)[」"”]?\s*(?:那桌来|来|搭配)?[。！!?？]*$/u.exec(text)
+  const hasCommand = /(?:那桌来|来|搭配)[。！!?？]*$|^复用|复用[「"“]/u.test(text)
+  if (!saved || !hasCommand || /^(?:昨天|昨日)(?:那顿|那桌)?$/.test(saved[3].trim())) return null
+  return { name: saved[3].trim(), meal: saved[2] || '', tomorrow: saved[1] === '明天' }
+}
+
 function dishView(row) {
   return { id: row.logicalId || row._id, name: row.name }
 }
@@ -68,6 +81,32 @@ function findMentions(menu, text) {
     taken.push([start, start + key.length])
   }
   return result.sort((a,b) => a.start - b.start).map(({ dish }) => dish)
+}
+function menuSearchQuery(text) {
+  const clean = text.trim().replace(/[。！!?？]+$/, '').trim()
+  const match = /^(?:布布(?:小助手)?[，,：:\s]*)?(?:(?:请|麻烦|帮我|给我)\s*)*(?:(?:在|从)?(?:共享)?(?:菜单|菜谱)(?:里|中)?\s*)?(搜(?:索|一下|一搜)?|查(?:找|询|一下|一查)?|找(?:一下|找)?)\s*[:：]?\s*(.+)$/.exec(clean)
+  const term = (match ? match[2] : clean).replace(/^[「『“"]|[」』”"]$/g, '').trim()
+  const key = normalizeName(term)
+  if (key.length < (match ? 1 : 2) || key.length > (match ? 50 : 12) || !/^[\p{Script=Han}a-z0-9·-]+$/u.test(key)) return null
+  const explicit = !!match && (/共享菜单|菜单|菜谱/.test(clean) ||
+    (match[1].startsWith('搜') && !/订单|点单|餐次|做法/.test(key)))
+  return { key, term, explicit }
+}
+function matchingMenuNames(menu, key) {
+  const matches = menu.filter(dish => normalizeName(dish.name).includes(key))
+  return matches.sort((a, b) => Number(normalizeName(b.name) === key) - Number(normalizeName(a.name) === key))
+}
+function cancelFollowUp(text) {
+  const clean = text.replace(/[\s,，。!?！？]+/g, '')
+  const order = '(?:我(?:的)?(?:订单|点单)|我(?:自己)?(?:刚才|刚刚|刚)?(?:点|下)的(?:那|这)?(?:一)?(?:笔|份)?(?:订单|单)|订单|点单|(?:刚才|刚刚|刚确认|刚下)(?:的)?(?:那笔|那份|那|这)?(?:一)?(?:单|订单)|(?:那|这)(?:一)?(?:单|笔|份(?:订单)?))'
+  const cancel = '(?:取消|撤销|撤掉|退掉)'
+  return new RegExp('^(?:(?:那就|那)?(?:帮我|给我|请)?' + cancel + '(?:掉)?(?:' + order + ')?|(?:把)?' + order + '(?:我)?(?:' + cancel + '|不想要了|不要了))(?:吧|吗|呀|了)?$').test(clean)
+}
+const CANCEL_SLOT = /^(?:(?:今天|今日|明天|后天|大后天|昨天|前天|\d{4}-\d{2}-\d{2})(?:的)?(?:午餐|午饭|中午|晚餐|晚饭|晚上)?|午餐|午饭|中午|晚餐|晚饭|晚上|今晚|今午|明晚|明午)(?:的)?(?:那(?:一)?单|订单|点单|单|那餐|这餐)?$/
+function explicitCancelSlot(text) {
+  const clean = text.replace(/[\s,，。!?！？]+/g, '')
+  const match = /^(?:(?:布布(?:小助手)?|麻烦|请|帮我|给我|我想|我要|可以|能不能|把|先))*(?:取消|撤销|撤掉|退掉)(?:掉)?(.+?)(?:吧|吗|呀|啦|了)?$/.exec(clean)
+  return match && CANCEL_SLOT.test(match[1])
 }
 function isCancel(text) { return /(?:帮我|我要|请|给我|想|能|可以)?(?:取消|撤销|撤掉|删掉|删除|退掉)(?:我(?:的)?|这[个份单]|搭档|对方|另一半|对象|今天|今日|明天|明晚|后天|午餐|午饭|晚餐|晚饭|今晚|\d{4}|订单|点单|下单|餐)/.test(text) }
 function isAdd(text) {
@@ -88,7 +127,7 @@ function recentEnough(x,start,end){ return typeof x === 'string' && x >= start &
 function createAssistant({
   db, withTransaction, time, now = Date.now, check, invalid, fetchDoc, recordKey, memberOf,
   memberName, accountId, collections, appendAssistantDishes, cancelAssistantOrder,
-  orderFingerprint, getAssistantOrder, readDailyCook, assistantOptions = {}
+  orderFingerprint, getAssistantOrder, readDailyCook, getSavedMeal, assistantOptions = {}
 }) {
   const hmacKey = typeof assistantOptions.hmacKey === 'string' && Buffer.byteLength(assistantOptions.hmacKey) >= 32 ? assistantOptions.hmacKey : null
   const model = assistantOptions.model
@@ -139,6 +178,11 @@ function createAssistant({
     const rowsForPair = await rows(collections.dishes, { pairId: member.pairId })
     return rowsForPair.filter((row) => row.isActive !== false && typeof row.name === 'string' && (row.logicalId || row._id))
   }
+  const assistantMenu = createAssistantMenu({
+    kitchen: assistantOptions.kitchen,
+    loadMenu: async (openId) => menuFor(await memberOf(db, openId)),
+    normalizeName, dishView
+  })
   async function prefsRead(openId, handle = db) {
     return fetchDoc(handle, ASSISTANT_PREFS, accountId(openId))
   }
@@ -222,26 +266,60 @@ function createAssistant({
     const loaded = await rows(collections.orders, { pairId:member.pairId,date },'date','asc',200)
     return loaded.filter((x)=>mealCode(x.mealType)===mealType)
   }
-  async function cancellation(text, member, openId, today, selectedMeal) {
-    if (!actionsAvailable) return {reply:'布布的点单操作还没配置。可以到点单页手动操作。'}
-    const where = identifyDay(text,today)
-    if (where.error) return {reply:where.error}
-    const lastDay = dateOffset(today,MAX_FUTURE)
-    if (where.explicit && (where.date<today || where.date>lastDay)) return {reply:'我只能帮你取消今天起 30 天内、由你发起的订单。'}
-    if (/(?:搭档|对方|另一半|对象)的(?:点单|订单|午餐|晚餐)/.test(text)) return {reply:'我只能帮你取消你自己发起的订单。'}
-    const mealWords = /午餐|午饭|中午|中饭|晚餐|晚饭|今晚|晚上|明晚|明午|今午/.test(text)
-    const explicitMeal = mealWords ? identifyMeal(text,null) : null
-    const direct = mealWords && explicitMeal
-    let ownOrders
-    if (direct) {
-      ownOrders=await getDayOrders(member, where.date, explicitMeal||selectedMeal)
-    } else {
-      const date = where.explicit ? where.date : db.command.gte(today).and(db.command.lte(lastDay))
-      ownOrders=await rows(collections.orders,{pairId:member.pairId,date},'date','asc',200)
+  async function cancelRecent(event, text, member, openId, today) {
+    const prior = event.cancelContext
+    if (prior && Number.isFinite(prior.expiresAt) && prior.expiresAt > now() && prior.expiresAt <= now() + ACTION_TTL &&
+        CANCEL_SLOT.test(text.replace(/[\s,，。!?！？]+/g, ''))) {
+      return cancellation(text, member, openId, today, prior)
     }
+    if (explicitCancelSlot(text)) return cancellation(text, member, openId, today)
+    const recent = event.pendingOrderPreview === true || event.recentOrder
+    if (!cancelFollowUp(text) && !(recent && /^(?:那就)?(?:不想要|不要|不用)了[。！？!?]*$/.test(text))) return null
+    if (event.pendingOrderPreview === true) return { reply: '好呀，布布把刚才的点单预览收起来啦。' }
+    if (!event.recentOrder) return cancellation(text, member, openId, today)
+    if (!actionsAvailable) return { reply: '布布暂时准备不了取消，可以去点单页查看订单。' }
+    const { id, date, mealType, createTime } = event.recentOrder
+    const day = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && identifyDay(date, today)
+    const changed = { reply: '刚才那单找不到了，可能已经取消。告诉布布你想取消哪天哪一餐，我再帮你查。' }
+    if (typeof getAssistantOrder !== 'function' || typeof id !== 'string' || !id || typeof createTime !== 'string' || !createTime ||
+        !day || day.error || date < today || date > dateOffset(today, MAX_FUTURE) || !mealCode(mealType)) return changed
+    const { order, fingerprint } = await getAssistantOrder({ openId, pairId: member.pairId, date, mealType })
+    if (!order || id !== order._id || createTime !== order.createTime ||
+        !fingerprint || !Array.isArray(order.dishes) || !order.dishes.length) return changed
+    const dishes = order.dishes.map(dish => ({ id: dish.dishId, name: dish.name }))
+    return {
+      cancelContext: { date, mealType: mealCode(mealType), expiresAt: now() + ACTION_TTL },
+      reply: '好呀，布布找到刚才那笔' + MEAL_LABEL[mealCode(mealType)] + '啦。看看菜品，确认后就帮你取消～',
+      proposal: proposal('cancel', openId, member, { date, mealType: mealCode(mealType), dishes, orderId: id, fingerprint, confirmed: order.confirmed })
+    }
+  }
+  async function mealOrderNames(member, date, mealType) {
+    const orders = await getDayOrders(member, date, mealType)
+    const namesFor = (confirmed) => {
+      const names = orders.filter(order => order.confirmed === confirmed)
+        .flatMap(order => (order.dishes || []).map(dish => dish && dish.name))
+      return [...new Set(names.filter(name => typeof name === 'string' && name))].slice(0, 10)
+    }
+    return { confirmedDishes: namesFor(true), pendingDishes: namesFor(false) }
+  }
+
+  async function cancellation(text, member, openId, today, prior = {}) {
+    if (!actionsAvailable) return {reply:'布布的点单操作还没配置。可以到点单页手动操作。'}
+    const inherited = typeof prior.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(prior.date)
+      ? identifyDay(prior.date, today).date : null
+    const day = identifyDay(text, today)
+    if (day.error) return { reply: day.error }
+    const mealType = identifyMeal(text, prior.mealType)
+    const date = day.explicit ? day.date : inherited || (mealType ? today : null)
+    const lastDay = dateOffset(today, MAX_FUTURE)
+    if (date && (date < today || date > lastDay)) return {reply:'我只能帮你取消今天起 30 天内、由你发起的订单。'}
+    if (/(?:搭档|对方|另一半|对象)的(?:点单|订单|午餐|晚餐)/.test(text)) return {reply:'我只能帮你取消你自己发起的订单。'}
+    const range = date || db.command.gte(today).and(db.command.lte(lastDay))
+    const ownOrders = date && mealType ? await getDayOrders(member, date, mealType)
+      : await rows(collections.orders, { pairId: member.pairId, date: range }, 'date', 'asc', 200)
     const candidates = ownOrders.filter(o=>o.creatorOpenId===openId && mealCode(o.mealType) &&
-      o.date>=today && o.date<=lastDay && (!where.explicit || o.date===where.date) &&
-      (!explicitMeal || mealCode(o.mealType)===explicitMeal) && Array.isArray(o.dishes) && o.dishes.length)
+      o.date>=today && o.date<=lastDay && (!date || o.date===date) &&
+      (!mealType || mealCode(o.mealType)===mealType) && Array.isArray(o.dishes) && o.dishes.length)
       .sort((a,b)=>a.date.localeCompare(b.date) || (mealCode(a.mealType)==='breakfast'?-1:1))
     const picks=[]
     for(const row of candidates.slice(0,6)){
@@ -257,9 +335,12 @@ function createAssistant({
       const dishes=row.dishes.map(d=>({id:d.dishId,name:d.name})).slice(0,20)
       picks.push(proposal('cancel',openId,member,{date:row.date,mealType,dishes,orderId:logicalId,fingerprint,confirmed:row.confirmed}))
     }
-    if (!picks.length) return {reply:'没找到这段日期内由你发起的可取消订单。搭档的订单不会列出来。'}
-    if (picks.length===1 && direct) return {reply:'找到了你发起的订单。请检查并确认后再取消。',proposal:picks[0]}
-    return {reply:'选一笔你要取消的订单，再确认。现在还没有取消任何订单。',cancelChoices:picks}
+    const cancelContext = { date, mealType, expiresAt: now() + ACTION_TTL }
+    if (!picks.length) return { reply: '布布没找到你在这段时间可以取消的订单。你也可以告诉我别的日期或餐次。', cancelContext }
+    if (picks.length === 1 && (date || mealType)) {
+      return { reply: '布布找到这笔订单啦。看一眼餐次和菜品，确认后就帮你取消～', proposal: picks[0], cancelContext }
+    }
+    return { reply: '布布把能取消的订单列出来啦。选好那一笔，再点确认取消。', cancelChoices: picks, cancelContext }
   }
   async function familiarDish(member, today, dishes) {
     // A confirmed order is a signal that a dish was ordered, not proof it was eaten or liked.
@@ -330,27 +411,72 @@ function createAssistant({
         return {reply:'有些菜名没有匹配上。已找到：'+targets.map(x=>x.name).join('、')+'。请只把想点、且在菜单里的菜名再发一次。'}
       }
     }
+    return prepareAdd(member, openId, today, day.date, mealType, targets, { repeat: sameAsYesterday(text), skipped })
+  }
+  async function prepareAdd(member, openId, today, date, mealType, targets, { repeat = false, skipped = [] } = {}) {
+    if (!actionsAvailable) return { reply: '布布暂时准备不了点单，可以先到点单页选菜。' }
     if(targets.length>8)return {reply:'一次请点不超过 8 道菜，我不会自动删减你的清单。'}
     const dishes=targets.map(dishView)
-    const existing=getAssistantOrder ? await getAssistantOrder({openId,pairId:member.pairId,date:day.date,mealType}) : null
+    const existing=getAssistantOrder ? await getAssistantOrder({openId,pairId:member.pairId,date,mealType}) : null
     if(existing && existing.order && existing.order.confirmed) return {reply:'你在这顿已经有已确认的订单。我不会替你改已确认的订单，请在点单页处理。'}
     const names = dishes.map(d=>d.name).join('、')
-    const label = day.date === today ? '今天' : day.date === dateOffset(today,1) ? '明天' : day.date
+    const label = date === today ? '今天' : date === dateOffset(today,1) ? '明天' : date
     const meal = MEAL_LABEL[mealType]
     const pattern = await familiarDish(member,today,dishes)
     const social = pattern
       ? '「' + pattern.name + '」近四周点过 ' + pattern.count + ' 回，是厨房里的老熟人啦！'
-      : '还想加点别的？把这顿想吃的菜名一起告诉我就好。'
-    const intro = sameAsYesterday(text)
+      : '看一眼，合适就点确认～'
+    const intro = repeat
       ? '好呀，' + label + meal + '照着昨天来：' + names + '。'
-      : '好呀，' + label + meal + '想吃' + names + '，我先把名单摆这儿。'
+      : '好呀，布布把' + names + '放进' + label + meal + '待确认单啦。'
     const omitted = skipped.length ? '「' + skipped.join('、') + '」现在不在菜单里，我先没算进去。' : ''
     return { reply: intro + omitted + social,
-      proposal:proposal('add',openId,member,{date:day.date,mealType,dishes})}
+      proposal:proposal('add',openId,member,{date,mealType,dishes})}
   }
-  async function describe(text, member) {
+  async function reuseSavedMeal(name, mealHint, day, openId, today) {
+    const member = await memberOf(db, openId)
+    if (!actionsAvailable) return {reply:'打开「收藏的搭配」，可以在那儿选好并加入草稿。'}
+    const { item } = await getSavedMeal(name, openId)
+    const mealType = identifyMeal(mealHint, item.mealType)
+    const existing = await getAssistantOrder({ openId, pairId: member.pairId, date: day, mealType })
+    if (existing.order && existing.order.confirmed) return {reply:'这餐已经有你的确认单，请到点单页处理。'}
+    const dateLabel = day === today ? '今天' : '明天'
+    return {
+      reply: '已找到「' + item.name + '」。确认后，把这套搭配加入你' + dateLabel + '的' + MEAL_LABEL[mealType] + '草稿。',
+      proposal: proposal('add', openId, member, { date: day, mealType, dishes: item.dishes })
+    }
+  }
+
+  async function searchMenu(query, member) {
+    const matches = matchingMenuNames(await menuFor(member), query.key)
+    if (!matches.length) {
+      return query.explicit ? { reply: '布布在共享菜单里没搜到含「' + query.term + '」的菜，可以换一个关键词。' } : null
+    }
+    return {
+      reply: '布布找到了这些菜，点想吃的那道就能准备待确认单～',
+      menuSearch: matches.map(dishView)
+    }
+  }
+
+  async function prepareMenuPick(event, openId) {
+    const member = await memberOf(db, openId)
+    const { dishId } = event
+    const mealType = mealCode(event.mealType)
+    if (typeof dishId !== 'string' || !dishId || dishId.length > 160 || !mealType) return { reply: '请选好菜品和餐次。' }
+    const dish = await fetchDoc(db, collections.dishes, recordKey(member.pairId, 'dishes', dishId))
+    if (!dish || dish.pairId !== member.pairId || dish.isActive === false || typeof dish.name !== 'string') {
+      return { reply: '这道菜现在点不到了，可以再搜一下共享菜单。' }
+    }
+    const today = chinaDate(now())
+    return prepareAdd(member, openId, today, today, mealType, [dish])
+  }
+
+  async function describe(text, member, explicit = true) {
     const menu=await menuFor(member)
-    const mentioned=findMentions(menu,text)
+    const query = menuSearchQuery(text.replace(/^(?:介绍|看看|看下)(?:一下)?\s*/, '')
+      .replace(/(?:的)?(?:食材|配料)[。！？!?]*$/, ''))
+    const named = findMentions(menu,text)
+    const mentioned = named.length ? named : query ? matchingMenuNames(menu, query.key) : []
     if(mentioned.length) return mentioned.slice(0,8).map((dish)=>{
       const ingredients=(Array.isArray(dish.ingredients)?dish.ingredients:[]).map(x=>typeof x==='string'?x:(x&&x.name)||'').filter(Boolean).slice(0,20)
       const desc=typeof dish.description==='string'?dish.description.trim().slice(0,240):''
@@ -361,7 +487,7 @@ function createAssistant({
       const last=menu.filter(r=>typeof r.createTime==='string').sort((a,b)=>b.createTime.localeCompare(a.createTime)||String(a.name).localeCompare(String(b.name),'zh')).slice(0,5)
       return last.length?'最近录入菜单的菜：'+last.map(d=>d.name).join('、')+'。问我其中一道的食材，我会按菜单查。':'共享菜单还没有已录入的菜。'
     }
-    return '共享菜单没有找到这个菜名。可以发完整菜名，或问我「最近录入了哪些新菜」。'
+    return explicit ? '共享菜单没有找到这个菜名。可以发完整菜名，或问我「最近录入了哪些新菜」。' : null
   }
   async function householdReply(text, openId, today, selectedMeal) {
     const clean = text.replace(/^(?:布布(?:管家)?)[，,:：\s]+/, '').trim()
@@ -385,36 +511,372 @@ function createAssistant({
       if (!meal) return '你想看午餐还是晚餐？'
       const mealName = dayLabel === '今晚' ? '今晚' : dayLabel + MEAL_LABEL[meal]
       const member = await memberOf(db,openId)
-      const orders = await getDayOrders(member,date,meal)
-      const confirmed = orders.filter(order=>order.confirmed === true)
-      const names = [...new Set(confirmed.flatMap(order=>(order.dishes||[]).map(d=>d.name)).filter(x=>typeof x==='string'&&x))].slice(0,10)
+      const { confirmedDishes: names } = await mealOrderNames(member, date, meal)
       if (!names.length) return mealName + '还没有已确认的菜。' + (tease ? '锅比菜单先准备好了。' : '草稿不算已下单。')
       let text = mealName + '已确认：' + names.join('、') + '。'
       if (tease) text += names.length >= 4 ? '这阵容一排开，灶台得开个协调会。'
         : names.length === 1 ? '今天一菜独挑大梁，碗也少洗一个。' : '这家厨房人不多，菜倒排上了班。'
       return text
     }
-    if (/^(?:你是谁|你会什么|你能做什么|管家(?:在吗|能做什么))[呀啊呢。？！?!\s]*$/.test(clean)) return HELP
+    if (/^(?:你(?:用的?是|是|用的?)什么模型|你(?:用的|接入的)模型是什么|你是(?:deepseek|什么AI))[吗呀啊呢。？！?!\s]*$/i.test(clean)) {
+      return modelAvailable ? '布布小助手的聪明模式用的是 DeepSeek V4.1 Flash。' : '我是布布小助手。当前使用厨房规则回答。'
+    }
+    if (/^(?:你是谁|你会什么|你能做什么|(?:你(?:能|可以|会)|请你|请)?(?:自我介绍(?:一下)?|介绍(?:一下)?(?:你)?自己)|管家(?:在吗|能做什么))[吗呀啊呢。？！?!\s]*$/.test(clean)) return HELP
     return null
   }
-  async function chat(event, openId) {
-    invalid(typeof event.text==='string'&&event.text.length>0&&event.text.length<=600)
-    const text=event.text.normalize('NFKC').trim()
+
+  async function kitchenRecordReply(args, text, openId, member, today, selectedMeal) {
+    switch (args.topic) {
+      case 'cook':
+      case 'orders':
+        return (await householdReply(args.request || text, openId, today, selectedMeal)) || '想查哪一天、哪一餐的厨房记录？'
+      case 'week':
+        return weekSummary(member, today, /受欢迎|好评最多/.test(text))
+      case 'menu':
+      case 'new_dishes':
+        return describe(args.topic === 'new_dishes' ? '最近录入了哪些新菜' : args.request || text, member, true)
+      case 'my_taste':
+        return preferenceReply('我的口味偏好', openId)
+      case 'remember_taste':
+        if (/记住|忘记|忘掉|清除|清空|删除/.test(text) && /口味|饮食|喜欢|讨厌|爱吃|忌口/.test(text)) {
+          return (await preferenceReply(text, openId)) || '告诉我你想记住或忘掉哪项口味。'
+        }
+        return '想记一条口味的话，可以明确告诉我「记住我喜欢……」或「记住我不喜欢……」。'
+    }
+  }
+
+  async function smartOrder(args, openId, member, today, selectedMeal) {
+    const request = args.request
+    switch (args.operation) {
+      case 'add':
+        if (isAdd(request)) return adding(request, member, openId, today, selectedMeal)
+        break
+      case 'copy_yesterday':
+        if (sameAsYesterday(request)) return adding(request, member, openId, today, selectedMeal)
+        break
+      case 'cancel':
+        if (isCancel(request) && !CANCEL_NEGATED.test(request)) {
+          return cancellation(request, member, openId, today)
+        }
+        break
+      case 'reuse_saved': {
+        const saved = savedMealRequest(request)
+        if (saved && typeof getSavedMeal === 'function') {
+          return reuseSavedMeal(saved.name, saved.meal, saved.tomorrow ? dateOffset(today, 1) : today, openId, today)
+        }
+        break
+      }
+    }
+    return { reply: '再说一下要改哪一餐，以及要点的菜名或要复用的搭配，我先给你准备确认单。' }
+  }
+
+  function lookupIntent(args, text) {
+    if (args.task === 'recommend') return { task: 'recommend' }
+    const name = args.dishName || ''
+    if (normalizeName(name) && name.length <= 50 && normalizeName(text).includes(normalizeName(name)) &&
+        /加|放|录入|收录|创建|新增/.test(text) && /菜单|菜品库|菜谱/.test(text)) return { task: 'dish', name }
+    return null
+  }
+
+  async function recentKitchenContext(raw, member, today) {
+    if (!raw || !['recommendations', 'addedDish'].includes(raw.kind) || !Array.isArray(raw.dishIds)) return null
+    const max = raw.kind === 'addedDish' ? 1 : 3
+    const ids = raw.dishIds
+    if (!ids.length || ids.length > max || new Set(ids).size !== ids.length ||
+        ids.some(id => typeof id !== 'string' || !id.length || id.length > 160)) return null
+    const dishes = await Promise.all(ids.map(async (id) => {
+      const row = await fetchDoc(db, collections.dishes, recordKey(member.pairId, 'dishes', id))
+      return row && row.pairId === member.pairId && row.isActive !== false && typeof row.name === 'string' ? row : null
+    }))
+    const date = typeof raw.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.date) ? identifyDay(raw.date, today).date : undefined
+    return { kind: raw.kind, dishes, date, mealType: mealCode(raw.mealType) }
+  }
+
+  function acceptsOffer(text) {
+    return /^(?:需要|要|好|好的|好呀|好啊|行|可以|可以呀|嗯|嗯嗯|就这样|安排吧|加吧)[。！？!?\s]*$/.test(text)
+  }
+
+  async function acceptedMealOffer(event, text, member, openId, today, selectedMeal) {
+    if (!acceptsOffer(text) || !Array.isArray(event.turns)) return null
+    const previous = event.turns[event.turns.length - 1]
+    if (!previous || typeof previous.answer !== 'string' || previous.answer.length > 1600) return null
+    const offer = previous.answer.trim().match(/[^。！!？?\n]+[？?]$/)?.[0]
+    if (!offer || !/需要我|要不要|想让我|要我|我帮你/.test(offer) ||
+        !/排进|排到|安排进|安排到|加进|加到|加入|放进|放到|放入/.test(offer) ||
+        !/餐|点单|订单/.test(offer)) return null
+    const menu = await menuFor(member)
+    const named = findMentions(menu, offer)
+    const refersToEarlierDish = /(?:它|这道菜|这份菜)(?:和|跟|与|一起|排|加|放|安排)/.test(offer)
+    const earlier = refersToEarlierDish ? findMentions(menu, safeText(previous.question)) : []
+    const mentioned = [...new Set([...earlier, ...named])]
+    if (!mentioned.length || (refersToEarlierDish && earlier.length !== 1) ||
+        mentioned.some(dish => menu.filter(row => normalizeName(row.name) === normalizeName(dish.name)).length !== 1)) {
+      return { reply: '布布还没对上刚才要加的菜。告诉我是哪一道，我再和别的菜一起准备～' }
+    }
+    const day = identifyDay(offer, today)
+    if (day.error) return { reply: day.error }
+    const mealType = identifyMeal(offer, selectedMeal)
+    if (!mealType) return { reply: '这几道想排进午餐还是晚餐呀？' }
+    if (day.date < today || day.date > dateOffset(today, MAX_FUTURE)) {
+      return { reply: '告诉布布想安排哪天吧，可以准备今天起 30 天内的点单。' }
+    }
+    const needsSides = /别的菜|其他(?:几道)?菜|再搭|搭配(?:点|些|几道|一道)/.test(offer)
+    if (needsSides && mentioned.length === 1 && event.kitchenConsent === true && typeof assistantOptions.kitchen === 'function') {
+      return { lookup: { task: 'recommend', orderTogether: { dishIds: [dishView(mentioned[0]).id], date: day.date, mealType } } }
+    }
+    const result = await prepareAdd(member, openId, today, day.date, mealType, mentioned)
+    if (needsSides && result.proposal) result.reply += '布布先把这道菜留好，其他搭配还可以再选。'
+    return result
+  }
+
+  async function prepareFollowUp(text, context, member, openId, today, selectedMeal) {
+    const dateOrMeal = /大后天|后天|明天|今天|今日|明晚|明午|今午|今晚|午餐|午饭|中午|中饭|晚餐|晚饭|晚上|\d{4}-\d{2}-\d{2}/g
+    const savedName = context?.kind === 'addedDish' ? normalizeName(context.dishes[0]?.name) : ''
+    const normalized = normalizeName(text)
+    const selectionText = savedName ? normalized.replace(savedName, '它') : text
+    const request = selectionText.replace(dateOrMeal, '').replace(/[\s,，。!！?？]+/g, '')
+    const excluded = /^(?:(?:那|就|今[天晚]|明[天晚]|午[餐饭]|晚[餐饭])[，,\s]*)*除了(.+?)(?:以外|之外)?[，,\s]*(?:别的|剩下的?|其余的?|其它的?|其他的?)?(?:我)?(?:都|全都|全部)(?:要|点|来|加上)[\s。!！?？]*$/.exec(text)
+    const mealRequest = excluded ? text.replace(excluded[1], '') : selectionText
+    const all = /^(?:那|就)?(?:(?:刚才|推荐的|这|那)?(?:几|[两三])道(?:菜)?|(?:刚才)?推荐的|剩下的|其他的)?(?:我)?(?:都|全都|全部)(?:要|点|来|加上)$/.test(request)
+    const reference = '(?:它|这(?:道(?:菜)?|个|款)|刚(?:(?:才)?那道(?:菜)?|(?:才)?(?:加|新增|保存|录入)的(?:那(?:道(?:菜)?|个|款))?))'
+    const orderPattern = new RegExp('^(?:(?:刚)?(?:加|添|保存|新增)(?:好了?|完(?:了)?))?' +
+      '(?:(?:现在|马上|直接|那就|那|就|先|请|你|可不可以|能不能|可以|能|帮我|替我|给我|我想|我要|我))*' +
+      '(?:(?:点(?:一下)?|加上?|来(?:一份|一杯|一道)?|要)' + reference + '|(?:点|下)个?单)(?:吗|吧|呀|嘛|啦)?$')
+    const order = orderPattern.test(request) || /^(?:那)?就(?:点|要)?(?:它|这个|这道菜?)(?:吧|呀|啦)?$/.test(request)
+    if (!excluded && !all && !order) return null
+    if (!context || (order && context.kind !== 'addedDish') || (!order && context.kind !== 'recommendations')) {
+      return { reply: '好呀，想点哪几道？告诉布布菜名，我给你准备待确认单。' }
+    }
+    if (context.dishes.some(dish => !dish)) return { reply: '刚才那份菜单里有菜现在点不到了。告诉布布你想点的菜名，我再帮你准备。' }
+    let dishes = context.dishes
+    if (excluded) {
+      const names = excluded[1].split(/[、,，]|和|以及/).map(name => normalizeName(name.replace(/^[「『“"]|[」』”"]$/g, '')))
+      if (names.some(name => dishes.filter(dish => normalizeName(dish.name) === name).length !== 1)) {
+        return { reply: '布布在刚才那几道里没对上「' + excluded[1] + '」。你想留下哪几道呀？' }
+      }
+      dishes = dishes.filter(dish => !names.includes(normalizeName(dish.name)))
+      if (!dishes.length) return { reply: '刚才推荐的菜都划掉啦。想吃别的可以告诉我～' }
+    }
+    const day = identifyDay(mealRequest, today)
+    if (day.error) return { reply: day.error }
+    const date = day.explicit ? day.date : context.date || today
+    if (date < today || date > dateOffset(today, MAX_FUTURE)) return { reply: '告诉布布你想点哪天吧，可以准备今天起 30 天内的点单。' }
+    const mealType = identifyMeal(mealRequest, context.mealType || selectedMeal)
+    if (!mealType) return { reply: '这几道想安排在午餐还是晚餐呀？' }
+    return prepareAdd(member, openId, today, date, mealType, dishes)
+  }
+
+  function requestedMealFocus(text) {
+    const pending = /待确认|未确认|没确认|没有确认|草稿/.test(text)
+    const confirmed = /已确认|已经确认/.test(text) || (!pending && /确认过的/.test(text))
+    if (pending && confirmed) return 'both'
+    return pending ? 'pending' : confirmed ? 'confirmed' : null
+  }
+
+  function validMealContext(raw, today) {
+    if (!raw || typeof raw.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw.date) ||
+        !mealCode(raw.mealType)) return null
+    const day = identifyDay(raw.date, today)
+    return day.date && day.date >= dateOffset(today, -MAX_FUTURE) && day.date <= dateOffset(today, MAX_FUTURE)
+      ? { date: day.date, mealType: mealCode(raw.mealType),
+        ...(['confirmed', 'pending'].includes(raw.focus) ? { focus: raw.focus } : {}) } : null
+  }
+
+  async function smartChat(event, text, openId, today, selectedMeal) {
+    const member = await memberOf(db, openId)
+    if (!modelAvailable) return { reply: '聪明模式现在用不了。可以切到厨房规则继续查菜单和点单。' }
+    const context = await recentKitchenContext(event.kitchenContext, member, today)
+    const menuContext = context && context.dishes.every(Boolean) ? {
+      kind: context.kind, dishNames: context.dishes.map(dish => dish.name),
+      ...(context.date ? { date: context.date } : {}),
+      ...(MEAL_LABEL[context.mealType] ? { meal: MEAL_LABEL[context.mealType] } : {})
+    } : undefined
+    const priorMeal = validMealContext(event.mealContext, today)
+    const cancellationRequest = CANCEL_NEGATED.test(text) || isCancel(text) || cancelFollowUp(text) ||
+      (event.cancelContext && CANCEL_SLOT.test(text.replace(/[\s,，。!?！？]+/g, '')))
+    let mealContext
+    let mealFacts
+    const readMeal = async (scope) => {
+      if (mealContext && mealContext.date === scope.date && mealContext.mealType === scope.mealType &&
+          mealContext.focus === scope.focus) return mealFacts
+      const { confirmedDishes, pendingDishes } = await mealOrderNames(member, scope.date, scope.mealType)
+      const safeNames = names => names.map(safeText).filter(name => name && name.length <= 50)
+      mealContext = scope
+      mealFacts = {
+        date: scope.date, meal: MEAL_LABEL[scope.mealType], ...(scope.focus ? { focus: scope.focus } : {}),
+        ...(scope.focus === 'pending' ? {} : { confirmedDishes: safeNames(confirmedDishes) }),
+        ...(scope.focus === 'confirmed' ? {} : { pendingDishes: safeNames(pendingDishes) })
+      }
+      return mealFacts
+    }
+    const mentionDay = identifyDay(text, today)
+    const mentionMeal = identifyMeal(text, null)
+    const focus = requestedMealFocus(text) || priorMeal?.focus
+    const dependsOnPreviousMeal = priorMeal && !cancellationRequest && !mentionDay.explicit && !mentionMeal &&
+      /这顿|这一餐|刚才那顿|这[几些]道|健康|均衡|营养|搭配|清淡|油腻|建议|怎么样|待确认|草稿|已确认/.test(text) && text.length <= 40
+    const previousMeal = dependsOnPreviousMeal ? await readMeal(validMealContext({ ...priorMeal, focus }, today)) : undefined
+    const resolveReadTool = async (rawCall) => {
+      const choice = validatedTool(rawCall)
+      if (cancellationRequest || !choice || choice.name !== 'ask_kitchen_records' || choice.args.topic !== 'orders') return null
+      const request = choice.args.request || text
+      const toolDay = identifyDay(request, today)
+      if (toolDay.error || mentionDay.error) return null
+      const date = mentionDay.explicit ? mentionDay.date : toolDay.explicit ? toolDay.date : priorMeal?.date || today
+      const mealType = mentionMeal || identifyMeal(request, priorMeal?.mealType || selectedMeal)
+      const scope = validMealContext({ date, mealType, focus }, today)
+      return scope ? readMeal(scope) : null
+    }
+    let output
+    try {
+      output = await model(text, openId, {
+        tools: SMART_TOOLS, turns: Array.isArray(event.turns) ? event.turns.slice(-2) : [],
+        menuContext, previousMeal, resolveReadTool
+      })
+    } catch (_) {
+      // 已有保存回执的明确请求仍可准备待确认单。
+    }
+    if (output && output.error === 'private') return { reply: '请去掉联系方式等敏感内容，再发一次。' }
+    const call = validatedTool(output && output.toolCall)
+    const answered = !!(call || (typeof output === 'string' && output.trim()))
+    if (CANCEL_NEGATED.test(text)) return { reply: '好呀，这单先保留着。', usedModel: answered }
+    const recentCancellation = await cancelRecent(event, text, member, openId, today)
+    if (recentCancellation) return { ...recentCancellation, usedModel: answered }
+    const accepted = safeText(text) && await acceptedMealOffer(event, text, member, openId, today, selectedMeal)
+    if (accepted) return { ...accepted, usedModel: answered }
+    const query = safeText(text) && menuSearchQuery(text)
+    if (query) {
+      const search = await searchMenu(query, member)
+      if (search) return { ...search, usedModel: answered }
+    }
+    if ((answered || context?.kind === 'addedDish') && safeText(text)) {
+      const followUp = await prepareFollowUp(text, context, member, openId, today, selectedMeal)
+      if (followUp) return { ...followUp, usedModel: answered }
+    }
+    if (output && output.limited === 'interval') return { reply: '两条消息发得有点近，等几秒再试。', ...(mealContext ? { mealContext } : {}) }
+    if (typeof output === 'string' && output.trim()) {
+      return { reply: output.trim().slice(0, 1600), usedModel: true, modelTurn: true, ...(mealContext ? { mealContext } : {}) }
+    }
+    if (!call) return { reply: '这次聪明模式没接住，稍后再试一次吧。' }
+    const { args } = call
+    switch (call.name) {
+      case 'open_kitchen_panel': {
+        const swap = args.panel === 'swap' && /换|替换/.test(text) && !/不换|别换|不要换|如果换/.test(text)
+        const name = args.panel === 'swap' && !swap ? 'shared_menu' : args.panel
+        return { reply: '好呀，「' + PANEL_LABEL[name] + '」的入口就在这儿～', panel: { name, ...(swap ? { request: args.request || text } : {}) }, usedModel: true }
+      }
+      case 'ask_kitchen_records': {
+        if (args.topic === 'orders') {
+          const facts = await resolveReadTool(call)
+          if (facts) {
+            const groups = [
+              facts.confirmedDishes?.length ? '已确认：' + facts.confirmedDishes.join('、') : '',
+              facts.pendingDishes?.length ? '待确认：' + facts.pendingDishes.join('、') : ''
+            ].filter(Boolean)
+            const status = facts.focus === 'pending' ? '待确认的菜' : facts.focus === 'confirmed' ? '已确认的菜' : '已保存的点单'
+            const mealLabel = facts.date + '的' + facts.meal
+            const reply = groups.length
+              ? mealLabel + '。' + groups.join('。') + '。这次布布还没整理完，可以接着问我。'
+              : '布布还没查到' + mealLabel + '的' + status + '。'
+            return { reply, mealContext, usedModel: true }
+          }
+        }
+        return { reply: await kitchenRecordReply(args, text, openId, member, today, selectedMeal), usedModel: true }
+      }
+      case 'prepare_kitchen_order':
+        return { ...await smartOrder(args, openId, member, today, selectedMeal), usedModel: true }
+      case 'look_up_menu': {
+        const lookup = lookupIntent(args, text)
+        return lookup ? { lookup } : { reply: '要新增哪道菜？把菜名发给我，我来整理食材。', usedModel: true }
+      }
+    }
+  }
+
+  async function smartLookup(event, openId) {
+    const member = await memberOf(db, openId)
+    check(event.smartTools === true && event.modelConsent === true && event.kitchenConsent === true &&
+      event.modelProvider === MODEL_PROVIDER, 'MODEL_DISABLED', '请先开启聪明模式。')
+    const text = chatText(event.text)
+    const { task, name, orderTogether } = event.lookup || {}
+    if (task === 'recommend' && orderTogether && acceptsOffer(text)) {
+      const today = chinaDate(now())
+      const context = await recentKitchenContext({ ...orderTogether, kind: 'addedDish' }, member, today)
+      const main = context?.dishes[0]
+      if (!main || !context.mealType || !context.date || context.date < today ||
+          context.date > dateOffset(today, MAX_FUTURE)) {
+        return { reply: '刚才那道菜现在没法加进点单了，告诉布布你想换哪道吧。' }
+      }
+      const mainId = dishView(main).id
+      const suggestions = await assistantMenu(event, '给「' + main.name + '」搭配一两道不同的家常菜', openId, { task: 'recommend', excludeId: mainId })
+      const menu = await menuFor(member)
+      const available = new Map(menu.map(row => [dishView(row).id, row]))
+      if (!available.has(mainId)) return { reply: '刚才那道菜现在没法加进点单了，告诉布布你想换哪道吧。' }
+      const sides = (suggestions.menuRecommendations || []).map(dish => dish.id)
+        .filter(id => id !== mainId && available.has(id)).slice(0, 2)
+      const dishIds = [mainId, ...sides]
+      const prepared = await prepareAdd(member, openId, today, context.date, context.mealType, dishIds.map(id => available.get(id)))
+      if (!prepared.proposal) return prepared
+      return {
+        ...prepared,
+        reply: prepared.reply + (sides.length ? '' : '布布先把这道菜留好，其他搭配还可以再选。'),
+        kitchenContext: { kind: 'recommendations', dishIds, date: context.date, mealType: context.mealType }
+      }
+    }
+    const intent = ['recommend', 'dish'].includes(task) && lookupIntent({ task, dishName: typeof name === 'string' ? name : '' }, text)
+    invalid(intent)
+    const result = await assistantMenu(event, text, openId, intent)
+    if (!result.menuRecommendations || !result.menuRecommendations.length) return result
+    const day = identifyDay(text, chinaDate(now()))
+    return {
+      ...result,
+      kitchenContext: { kind: 'recommendations', dishIds: result.menuRecommendations.map(dish => dish.id),
+        ...(day.explicit && day.date ? { date: day.date } : {}),
+        mealType: identifyMeal(text, null) }
+    }
+  }
+
+  function chatText(input) {
+    invalid(typeof input === 'string' && input.length > 0 && input.length <= 600)
+    const text = input.normalize('NFKC').trim()
     invalid(text.length && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/u.test(text))
+    return text
+  }
+  async function chat(event, openId) {
+    const text = chatText(event.text)
+    const today = chinaDate(now())
+    const selectedMeal = mealCode(event.mealType)
+    if (event.smartTools === true && event.modelConsent === true && event.modelProvider === MODEL_PROVIDER) {
+      return smartChat(event, text, openId, today, selectedMeal)
+    }
     const preference=await preferenceReply(text,openId)
     if(preference)return {reply:preference}
-    const today=chinaDate(now())
-    const selectedMeal=mealCode(event.mealType)
     const household=await householdReply(text,openId,today,selectedMeal)
     if(household) return {reply:household}
     if(/(?:这周|本周|本星期|这星期).*(?:喜欢|最爱|不喜欢|低评|偏好|收藏|评价|受欢迎|好评)|(?:喜欢|不喜欢|偏好|受欢迎|好评).*(?:这周|本周)/.test(text)) {
       return {reply:await weekSummary(await memberOf(db,openId),today,/受欢迎|最多好评/.test(text))}
     }
-    if (/(?:不要|不想|不必|不用|别)(?:帮我)?(?:取消|撤销|删掉|删除|退掉)/.test(text)) return {reply:'好，暂不取消任何订单。'}
-    if(isCancel(text)) return cancellation(text,await memberOf(db,openId),openId,today,selectedMeal)
-    if(isAdd(text)) return adding(text,await memberOf(db,openId),openId,today,selectedMeal)
-    if(/什么菜|介绍|什么食材|什么做的|用什么|有什么|含什么|里面有|食材|新菜|上新|配料|新加|怎么做/.test(text)) {
-      return {reply:await describe(text,await memberOf(db,openId))}
+    if (CANCEL_NEGATED.test(text)) return {reply:'好，暂不取消任何订单。'}
+    if (cancelFollowUp(text) || explicitCancelSlot(text) || event.cancelContext || event.recentOrder || event.pendingOrderPreview === true) {
+      const recentCancellation = await cancelRecent(event, text, await memberOf(db, openId), openId, today)
+      if (recentCancellation) return recentCancellation
+    }
+    if(isCancel(text)) return cancellation(text,await memberOf(db,openId),openId,today)
+    const saved = savedMealRequest(text)
+    if (saved && typeof getSavedMeal === 'function') {
+      return reuseSavedMeal(saved.name, saved.meal, saved.tomorrow ? dateOffset(today, 1) : today, openId, today)
+    }
+    const cookingAdvice = /(?:怎么|如何)(?:制作|做|炒|炖|烧|腌|煎|蒸|煮|调味|调酱|替换|代替|替代)|(?:什么|多大|多小)火候|用(?:大|中|小)火|(?:煮|蒸|炒|炖|煎|腌|烧|焖|烤)(?:多久|几分钟)|(?:用什么|什么食材|拿什么).{0,6}(?:替代|代替|替换)|(?:做法|烹饪步骤|烹饪技巧)(?:是|有|是什么|有哪些|[。！!?？]|$)/u.test(text)
+    const query = menuSearchQuery(text)
+    if (query && (query.explicit || !isAdd(text))) {
+      const search = await searchMenu(query, await memberOf(db, openId))
+      if (search) return search
+    }
+    const menuReply = await assistantMenu(event, text, openId)
+    if (menuReply) return menuReply
+    if (!cookingAdvice && isAdd(text)) return adding(text,await memberOf(db,openId),openId,today,selectedMeal)
+    if (!cookingAdvice && /什么菜|介绍|什么食材|什么做的|用什么|有什么|含什么|里面有|食材|新菜|上新|配料|新加/.test(text)) {
+      const explicit = /菜单里|共享菜单|新菜|上新|新加|这道菜|那道菜|配料|什么食材/.test(text)
+      const reply = await describe(text, await memberOf(db, openId), explicit)
+      if (reply) return { reply }
     }
     if(modelAvailable && event.modelConsent===true && event.modelProvider===MODEL_PROVIDER) {
       await memberOf(db,openId)
@@ -425,6 +887,11 @@ function createAssistant({
       } catch (_) { /* A model failure can't make a database change. */ }
       return {reply:'这次没能连接到可选问答服务。'+HELP}
     }
+    if (cookingAdvice) {
+      return {reply: modelAvailable
+        ? '想听做法、火候或食材替换？打开「厨房工具」，开启聪明模式，再发一次这条问题。'
+        : '聪明模式暂不可用。你可以问我菜名和配料，我会按共享菜单查询。'}
+    }
     return {reply:HELP}
   }
   async function apply(event, openId) {
@@ -434,15 +901,21 @@ function createAssistant({
       proposalId:payload.nonce,proposalExpiresAt:payload.expiresAt}
     if(payload.kind==='cancel') {
       const result=await cancelAssistantOrder({...shared,orderId:payload.orderId,expectedFingerprint:payload.fingerprint})
-      return {reply:'已取消你在 '+payload.date+' 的'+MEAL_LABEL[payload.mealType]+'订单。',removedOrderId:result.removedOrderId}
+      return {reply:'好啦，布布已经取消了你 '+payload.date+' 的'+MEAL_LABEL[payload.mealType]+'订单。',removedOrderId:result.removedOrderId}
     }
     const result=await appendAssistantDishes({...shared,dishIds:payload.dishIds})
-    return {reply:result.changed?'已加入你的待确认点单，可以去点单页查看。':'这些菜已在你的待确认点单里。',order:result.order}
+    return {reply:result.changed?'好啦，布布帮你存进点单草稿了。到点单页看一眼，就能确认这顿啦～':'这些菜已经在你的点单草稿里啦，可以到点单页看看。',order:result.order}
   }
   return async function assistant(event,openId) {
     switch(event.op){
-      case 'info': return {modelAvailable,actionsAvailable,modelProvider: modelAvailable ? MODEL_PROVIDER : ''}
+      case 'info': return {
+        modelAvailable, actionsAvailable,
+        kitchenAvailable: typeof assistantOptions.kitchen === 'function',
+        modelProvider: modelAvailable || typeof assistantOptions.kitchen === 'function' ? MODEL_PROVIDER : ''
+      }
       case 'chat': return chat(event,openId)
+      case 'smartLookup': return smartLookup(event, openId)
+      case 'prepareMenuPick': return prepareMenuPick(event, openId)
       case 'apply': return apply(event,openId)
       default: return invalid(false)
     }

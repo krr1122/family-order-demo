@@ -516,14 +516,14 @@
 .menu-banner .header-title { font-weight: 600; }
 .menu-banner .header-sub { letter-spacing: .35px; line-height: 1.45; }
 
-.menu-assistant {
+.page-container button.menu-assistant {
   position: fixed; z-index: 20; left: 11rpx; bottom: 62px;
   bottom: calc(62px + env(safe-area-inset-bottom));
-  box-sizing: border-box; width: 126rpx; padding: 5rpx 0 8rpx; margin: 0;
-  min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  border-radius: 24rpx; background: #fff6eb; border: 1rpx solid #e3d5c6;
+  box-sizing: border-box; width: auto; padding: 0 10px; margin: 0;
+  min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  border-radius: 999rpx; background: #fff6eb; border: 1rpx solid #e3d5c6;
   box-shadow: 0 6rpx 16rpx rgba(74,53,39,.12); color: var(--brand); line-height: 1.2;
 }
 .menu-assistant::after { border: 0; }
-.menu-assistant-face { display: block; width: 84rpx; height: 78rpx; }
-.menu-assistant-label { font-size: 23rpx; font-weight: 500; }
+.menu-assistant-face { display: block; width: 28px; height: 28px; }
+.menu-assistant-label { font-size: 12px; font-weight: 600; white-space: nowrap; }

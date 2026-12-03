@@ -101,6 +101,134 @@ test('assistant cancel token is versioned, owner-bound, removes tracked confirma
   assert.equal((await f.ownOrders('one')).length, 1)
 })
 
+test('刚确认推荐点单后只说取消，锁定本人的原订单并等待二次确认', async () => {
+  const f = setup({ assistantModel: async () => '你想取消哪一单呢？' })
+  await f.pair('one', 'two')
+  const ownLunch = (await f.append('one', 'tomato')).data
+  const partnerDinner = (await f.append('two', 'greens', TODAY, 'dinner')).data
+  const recommendation = await f.chat('one', '今晚点土豆牛肉')
+  const draft = (await f.apply('one', recommendation.proposal.token)).order
+  const confirmed = (await f.call('one', 'confirmOrder', { orderId: draft._id })).data
+  const chat = (text, fields = {}, user = 'one') => f.call(user, 'assistant', {
+    op: 'chat', text, mealType: 'breakfast', smartTools: true, modelConsent: true, modelProvider: 'deepseek-flash', ...fields
+  })
+  const recentOrder = { id: confirmed._id, date: confirmed.date, mealType: confirmed.mealType, createTime: confirmed.createTime }
+  const discarded = await chat('取消', { recentOrder, pendingOrderPreview: true })
+  assert.match(discarded.reply, /收起.*预览|预览.*收起/)
+  assert.equal(discarded.proposal, undefined)
+  f.advance(3500)
+  const refusal = await chat('取消', { recentOrder: { ...recentOrder, createTime: '另一次点单' } })
+  assert.equal(refusal.cancelChoices, undefined)
+  assert.equal(refusal.proposal, undefined)
+  f.advance(3500)
+  const suggestion = await chat('取消', { recentOrder })
+  assert.equal(suggestion.proposal?.orderId, confirmed._id, suggestion.reply)
+  assert.equal(suggestion.proposal.confirmed, true)
+  assert.equal(suggestion.proposal.mealType, 'dinner')
+  assert.deepEqual((await f.ownOrders('one')).map(o => o._id).sort(), [ownLunch._id, confirmed._id].sort())
+  assert.equal((await f.apply('two', suggestion.proposal.token)).ok, false)
+  assert.equal((await f.apply('one', suggestion.proposal.token)).removedOrderId, confirmed._id)
+  assert.deepEqual((await f.ownOrders('one')).map(o => o._id), [ownLunch._id])
+  assert.deepEqual((await f.ownOrders('two')).map(o => o._id), [partnerDinner._id])
+})
+
+test('取消我点的单和今天的按同一取消意图处理，忽略错误的查询工具', async () => {
+  const tomorrow = '2026-12-04'
+  const seen = []
+  const f = setup({ assistantModel: async text => {
+    seen.push(text)
+    return text.includes('取消')
+      ? { toolCall: { name: 'ask_kitchen_records', args: { topic: 'orders' } } }
+      : { toolCall: { name: 'open_kitchen_panel', args: { panel: 'today' } } }
+  } })
+  await f.pair('one', 'two')
+  const lunch = (await f.append('one', 'tomato')).data
+  const dinner = (await f.append('one', 'beef', TODAY, 'dinner')).data
+  const later = (await f.append('one', 'greens', tomorrow, 'dinner')).data
+  const partner = (await f.append('two', 'tomato', TODAY, 'dinner')).data
+  const chat = async (text, fields = {}) => {
+    f.advance(3500)
+    return f.call('one', 'assistant', {
+      op: 'chat', text, mealType: 'dinner', smartTools: true, modelConsent: true, modelProvider: 'deepseek-flash', ...fields
+    })
+  }
+  const first = await chat('取消我点的单')
+  assert.ok(first.cancelChoices, first.reply)
+  assert.deepEqual(first.cancelChoices.map(order => order.orderId), [lunch._id, dinner._id, later._id])
+  const today = await chat('今天的', { cancelContext: first.cancelContext })
+  assert.deepEqual(today.cancelChoices.map(order => order.orderId), [lunch._id, dinner._id])
+  assert.equal(today.panel, undefined)
+  const tomorrowChoices = await chat('明天的', { cancelContext: today.cancelContext })
+  const laterDinner = await chat('晚餐', { cancelContext: tomorrowChoices.cancelContext })
+  assert.equal(laterDinner.proposal.orderId, later._id)
+  assert.deepEqual(seen, ['取消我点的单', '今天的', '明天的', '晚餐'])
+  assert.equal((await f.ownOrders('one')).length, 3)
+  assert.equal((await f.ownOrders('two'))[0]._id, partner._id)
+  const plain = await chat('今天的')
+  assert.deepEqual(plain.panel, { name: 'today' })
+  const explicit = await chat('麻烦帮我取消今天晚餐的订单')
+  assert.equal(explicit.proposal.orderId, dinner._id)
+})
+
+test('评价今晚这顿时模型拿到真实的确认菜，下一轮还能承接同一顿', async () => {
+  const captured = []
+  const orderTool = { name: 'ask_kitchen_records', args: { topic: 'orders', request: '今晚点了什么菜' } }
+  const f = setup({ assistantModel: async (text, options) => {
+    captured.push(options.previousMeal)
+    if (text.includes('今晚')) {
+      const facts = await options.resolveReadTool(orderTool)
+      assert.deepEqual(facts, { date: TODAY, meal: '晚餐', confirmedDishes: ['番茄炒蛋'], pendingDishes: ['清炒小白菜'] })
+      assert.equal(await options.resolveReadTool({ name: 'ask_kitchen_records', args: { topic: 'remember_taste' } }), null)
+      return '番茄炒蛋有蔬菜和蛋白质，整顿还要看主食和份量。'
+    }
+    if (options.previousMeal?.confirmedDishes.includes('番茄炒蛋')) return '还可以搭配一小份主食和绿叶菜。'
+    return '你问的是哪一餐？'
+  } })
+  await f.pair('one', 'two')
+  const booked = (await f.append('one', 'tomato', TODAY, 'dinner')).data
+  await f.call('one', 'confirmOrder', { orderId: booked._id })
+  await f.append('two', 'greens', TODAY, 'dinner')
+  const chat = (text, fields = {}) => f.call('one', 'assistant', {
+    op: 'chat', text, mealType: 'breakfast', smartTools: true, modelConsent: true, modelProvider: 'deepseek-flash', ...fields
+  })
+  const first = await chat('你觉得我今晚吃的健康吗？')
+  assert.match(first.reply, /蔬菜和蛋白质/)
+  assert.deepEqual(first.mealContext, { date: TODAY, mealType: 'dinner' })
+  f.advance(3500)
+  const second = await chat('你觉得健康吗', { mealContext: first.mealContext })
+  assert.match(second.reply, /一小份主食/)
+  assert.deepEqual(captured[1], { date: TODAY, meal: '晚餐', confirmedDishes: ['番茄炒蛋'], pendingDishes: ['清炒小白菜'] })
+  assert.equal((await f.ownOrders('one'))[0]._id, booked._id)
+  assert.equal((await f.ownOrders('two'))[0].confirmed, false)
+})
+
+test('只问待确认搭配时，模型和追问用真实草稿，不混入已确认菜或别的家庭', async () => {
+  const f = setup({ assistantModel: async (text, options) => {
+    const facts = options.previousMeal || await options.resolveReadTool({
+      name: 'ask_kitchen_records', args: { topic: 'orders', request: '今晚晚餐' }
+    })
+    assert.deepEqual(facts, { date: TODAY, meal: '晚餐', focus: 'pending', pendingDishes: ['土豆牛肉'] })
+    return '这份待确认晚餐有土豆牛肉，可以再搭一道清爽的时蔬。'
+  } })
+  await f.pair('one', 'two')
+  await f.pair('outside', 'other')
+  const confirmed = (await f.append('one', 'tomato', TODAY, 'dinner')).data
+  await f.call('one', 'confirmOrder', { orderId: confirmed._id })
+  const draft = (await f.append('two', 'beef', TODAY, 'dinner')).data
+  await f.append('outside', 'greens', TODAY, 'dinner')
+  const chat = (text, fields = {}) => f.call('one', 'assistant', {
+    op: 'chat', text, mealType: 'breakfast', smartTools: true, modelConsent: true, modelProvider: 'deepseek-flash', ...fields
+  })
+  const first = await chat('今晚待确认的点单搭配怎么样？')
+  assert.match(first.reply, /待确认晚餐有土豆牛肉/)
+  assert.deepEqual(first.mealContext, { date: TODAY, mealType: 'dinner', focus: 'pending' })
+  f.advance(3500)
+  const next = await chat('你觉得健康吗？', { mealContext: first.mealContext })
+  assert.match(next.reply, /待确认晚餐有土豆牛肉/)
+  assert.equal((await f.ownOrders('two'))[0]._id, draft._id)
+  assert.equal((await f.ownOrders('two'))[0].confirmed, false)
+})
+
 test('copying yesterday produces a new proposal without changing history or current orders', async () => {
   const f = setup()
   await f.pair('one', 'two')
@@ -209,7 +337,34 @@ test('friendly order preview counts only this couple’s confirmed past meals on
   assert.doesNotMatch(repeat.reply,/好吃|最喜欢/)
   assert.equal(repeat.proposal.kind,'add')
   const fresh = await f.chat('one','午餐点清炒小白菜')
-  assert.match(fresh.reply,/还想加点别的/)
+  assert.match(fresh.reply,/看一眼，合适就点确认/)
   assert.doesNotMatch(fresh.reply,/近四周点过/)
   assert.deepEqual(f.db.dump(),snapshot)
+})
+
+test('照收藏的那桌来，先准备只属于本人且需要确认的草稿', async () => {
+  const f = setup()
+  await f.pair('one', 'two')
+  await f.pair('outside', 'other')
+  const plan = await f.call('one', 'sharedMenu', { op: 'get' })
+  assert.ok(plan.ok && plan.options.length)
+  const saved = await f.call('one', 'sharedMenu', { op: 'save', name: '周五晚餐', optionId: plan.options[0].id })
+  assert.ok(saved.ok, JSON.stringify(saved))
+  const before = structuredClone(f.db.dump())
+  const answer = await f.chat('two', '照周五那桌来')
+  assert.ok(answer.ok && answer.proposal, JSON.stringify(answer))
+  assert.equal(answer.proposal.date, TODAY)
+  assert.equal(answer.proposal.mealType, 'dinner')
+  assert.deepEqual(answer.proposal.dishes, saved.saved[0].dishes)
+  assert.equal((await f.chat('outside', '照周五那桌来')).code, 'SAVED_MENU_NOT_FOUND')
+  assert.equal((await f.apply('one', answer.proposal.token)).code, 'INVALID_PROPOSAL')
+  assert.deepEqual(f.db.dump(), before)
+  const tomorrow = await f.chat('two', '明天午餐照「周五晚餐」来')
+  assert.ok(tomorrow.ok && tomorrow.proposal, JSON.stringify(tomorrow))
+  assert.equal(tomorrow.proposal.mealType, 'breakfast')
+  assert.equal(tomorrow.proposal.date, '2026-12-04')
+  const applied = await f.apply('two', answer.proposal.token)
+  assert.ok(applied.ok, JSON.stringify(applied))
+  assert.equal(applied.order.confirmed, false)
+  assert.equal(applied.order.creatorOpenId, 'two')
 })

@@ -6,6 +6,7 @@ const app = getApp()
 Page({
   data: {
     isEdit: false,
+    assistantDraft: false,
     dishId: '',
     name: '',
     cuisine: 'home',
@@ -41,7 +42,33 @@ Page({
       this.loadDish(decodeURIComponent(options.id))
     } else {
       wx.setNavigationBarTitle({ title: '新增菜品' })
+      if (options.source === 'assistant') this.loadAssistantDishDraft()
     }
+  },
+
+  loadAssistantDishDraft() {
+    const handoff = app.globalData.assistantDishDraft
+    app.globalData.assistantDishDraft = null
+    if (!handoff || !this.assistantDraftCurrent(handoff)) {
+      this.setData({ loadFailed: true })
+      wx.showToast({ title: '菜品草稿已失效，请回助手重新生成', icon: 'none' })
+      return
+    }
+    const { dish } = handoff
+    this._assistantDraft = handoff
+    this.setData({
+      assistantDraft: true,
+      name: dish.name,
+      cuisine: dish.cuisine,
+      ingredientsText: dish.ingredients.join('\n'),
+      description: dish.description
+    })
+  },
+
+  assistantDraftCurrent(handoff) {
+    const account = app.getAccount()
+    return account && account.paired && account.pairId === handoff.pairId &&
+      account.openId === handoff.openId && app._sessionVersion === handoff.version
   },
 
   async loadDish(id) {
@@ -209,6 +236,12 @@ Page({
   // 保存菜品
   async saveDish() {
     if (this.data.saving || this.data.uploading || this.data.loadFailed || !app.canEnterKitchen()) return
+    const session = app._sessionVersion
+    if (this._assistantDraft && !this.assistantDraftCurrent(this._assistantDraft)) {
+      this.setData({ loadFailed: true })
+      wx.showToast({ title: '登录状态已变化，请回助手重新生成', icon: 'none' })
+      return
+    }
     var name = this.data.name
     if (!name || !name.trim()) {
       wx.showToast({ title: '请输入菜名', icon: 'none' })
@@ -237,7 +270,7 @@ Page({
 
     // 2. 内容安全检测（文本 + 图片），使用云存储 fileID 检测图片
     var securityPassed = await this.checkContentSecurity(imageFileIdForCheck)
-    if (!securityPassed) {
+    if (!securityPassed || (this._assistantDraft && !this.assistantDraftCurrent(this._assistantDraft))) {
       this.setData({ saving: false })
       return
     }
@@ -266,9 +299,16 @@ Page({
         await this.updateDish(dishData, imageFileIdForCheck)
       } else {
         await this.addDish(dishData, imageFileIdForCheck)
+        if (app._sessionVersion === session && app.globalData.cloudReady && typeof app.rememberSavedKitchenDish === 'function') {
+          app.rememberSavedKitchenDish(dishData._id)
+        }
       }
       // 标记需要重新同步，让其他页面强制拉取云端最新数据
       app.globalData.needRefresh = true
+      const handoff = this._assistantDraft
+      if (handoff && this.assistantDraftCurrent(handoff) && typeof handoff.onSaved === 'function') {
+        handoff.onSaved(dishData._id)
+      }
       wx.showToast({ title: '保存成功', icon: 'success' })
       var that = this
       setTimeout(function() {
@@ -344,7 +384,8 @@ Page({
     dishData.createTime = now
     dishData.updateTime = now
     // 先生成本地ID
-    dishData._id = 'dish_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8)
+    dishData._id = this._assistantDishId || 'dish_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8)
+    if (this._assistantDraft) this._assistantDishId = dishData._id
 
     // 云数据库写入
     if (app.globalData.cloudReady && app.globalData.db) {
@@ -370,7 +411,7 @@ Page({
 
     // 始终同步本地 Storage
     dishData.imageFileId = imageFileId || ''
-    var localDishes = app.getStorageSync('dishes') || []
+    var localDishes = (app.getStorageSync('dishes') || []).filter(function (row) { return row._id !== dishData._id })
     localDishes.push(dishData)
     if (!app.saveDishes(localDishes) && !app.globalData.cloudReady) throw new Error('本机存储不足')
   },

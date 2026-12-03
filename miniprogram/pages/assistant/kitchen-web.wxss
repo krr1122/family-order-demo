@@ -1,0 +1,11 @@
+.web-menu-row { padding: 14rpx 0; border-bottom: 1rpx solid #eadccc; }
+.web-menu-dish { color: #493629; font-size: 28rpx; font-weight: 650; overflow-wrap: anywhere; }
+.menu-search-row { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
+.menu-search-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.menu-search-pick { display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin: 0; }
+.web-menu-row .assistant-help { margin-top: 4rpx; }
+.web-menu-action { margin-top: 15rpx; }
+.web-menu-ingredients { display: flex; flex-wrap: wrap; gap: 8rpx; margin-top: 13rpx; }
+.web-menu-ingredient { padding: 6rpx 11rpx; border-radius: 10rpx; background: #f4ece1; color: #6c4b32; font-size: 25rpx; }
+.web-menu-sources { padding-top: 12rpx; }
+.web-menu-source { display: block; width: 100%; min-height: 54rpx; margin: 4rpx 0 0; padding: 10rpx 0; color: #75512f; text-align: left; background: transparent; font-size: 24rpx; overflow-wrap: anywhere; }

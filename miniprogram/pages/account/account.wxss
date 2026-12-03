@@ -18,6 +18,7 @@
 .account-badge { padding: 8rpx 16rpx; margin-left: 14rpx; border-radius: 999rpx; font-size: 23rpx; color: var(--brand); background: #f5ece1; }
 .account-copy { margin-top: 10rpx; color: #666; font-size: 26rpx; line-height: 1.6; word-break: break-word; }
 .account-value { color: var(--brand); margin-top: 18rpx; font-size: 30rpx; font-weight: 600; word-break: break-word; }
+.account-display-name { display: flex; justify-content: center; text-align: center; }
 .account-btn {
   display: flex; align-items: center; justify-content: center;
   padding: 14rpx 22rpx; margin: 20rpx 0 0; min-height: 88rpx;

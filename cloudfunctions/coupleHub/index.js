@@ -1,6 +1,6 @@
 const cloud = require('wx-server-sdk')
 const { createService } = require('./service')
-const { createDeepSeek } = require('./deepseek')
+const { createDeepSeek, createDeepSeekKitchen } = require('./deepseek')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const serve = createService(cloud.database({ throwOnNotFound: false }), {
@@ -8,6 +8,7 @@ const serve = createService(cloud.database({ throwOnNotFound: false }), {
   phoneEnv: process.env,
   assistantEnv: process.env,
   assistantModel: createDeepSeek(process.env),
+  assistantKitchen: createDeepSeekKitchen(process.env),
   requestPhone: (code) => cloud.openapi.phonenumber.getPhoneNumber({ code }),
   storageEnv: process.env.BUBU_STORAGE_ENV || process.env.TCB_ENV || process.env.SCF_NAMESPACE
 })

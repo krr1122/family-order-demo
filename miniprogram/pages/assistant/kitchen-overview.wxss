@@ -1,0 +1,17 @@
+.overview-actions { display: flex; gap: 16rpx; margin: 20rpx 0 0; }
+.overview-actions .kitchen-tool { flex: 1; min-width: 0; margin: 0; }
+.overview-card { color: #4d392c; }
+.overview-date, .overview-state, .overview-empty { color: #796e64; font-size: 25rpx; }
+.overview-date { margin-top: 8rpx; }
+.overview-cook { display: flex; justify-content: space-between; align-items: center; gap: 20rpx; padding: 18rpx 20rpx; margin-top: 16rpx; background: #f7f0e4; border-radius: 18rpx; }
+.overview-value, .overview-heading { font-weight: 650; }
+.overview-value { overflow-wrap: anywhere; }
+.overview-section { margin-top: 20rpx; padding-top: 16rpx; border-top: 1px solid #eee5da; }
+.overview-meal-head, .overview-rank, .overview-draft { display: flex; justify-content: space-between; align-items: center; gap: 12rpx; min-width: 0; }
+.overview-line { display: flex; align-items: baseline; gap: 12rpx; margin-top: 8rpx; min-width: 0; overflow-wrap: anywhere; }
+.overview-state, .overview-metric, .overview-link { flex: none; }
+.overview-link { width: auto; margin: 0; padding: 0 12rpx; min-height: 60rpx; line-height: 60rpx; border-radius: 12rpx; color: #78502d; background: #f7f0e4; font-size: 25rpx; }
+.overview-link::after { border: 0; }
+.overview-rank { padding: 12rpx 0; overflow-wrap: anywhere; }
+.overview-metric { color: #78502d; font-variant-numeric: tabular-nums; }
+.overview-empty { margin-top: 14rpx; }

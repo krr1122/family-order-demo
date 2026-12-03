@@ -1,11 +1,13 @@
 .sm-panel { margin-top: 20rpx; padding: 24rpx; border-radius: 24rpx; background: #fff7ef; color: #56392c; }
-.sm-head,.sm-row,.sm-actions { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
+.sm-head,.sm-row,.sm-actions,.sm-input-row { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
 .sm-title { font-size: 32rpx; font-weight: 700; }
-.sm-caption,.sm-reason,.sm-status,.sm-partner { font-size: 24rpx; line-height: 1.55; color: #735647; }
+.sm-caption,.sm-status,.sm-partner { font-size: 24rpx; line-height: 1.55; color: #735647; }
 .sm-option { background: #fffdfa; border: 1rpx solid #f4dece; border-radius: 18rpx; padding: 18rpx; margin-top: 16rpx; }
-.sm-option-title { color: #895237; font-size: 25rpx; font-weight: 650; }
-.sm-dish-name { margin-top: 8rpx; font-size: 30rpx; font-weight: 650; overflow-wrap: anywhere; }
-.sm-reason { margin-top: 8rpx; }
+.sm-option-active { border-color: #c99271; }
+.sm-option-title { color: #895237; font-size: 25rpx; font-weight: 650; overflow-wrap: anywhere; }
+.sm-dish { margin-top: 6rpx; }
+.sm-dish-name,.sm-saved-dishes { min-width: 0; font-size: 28rpx; font-weight: 650; overflow-wrap: anywhere; }
+.sm-saved-dishes { margin-top: 8rpx; }
 .sm-partner { margin-top: 6rpx; color: #93465c; }
 .sm-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 15rpx; }
 .sm-panel button { margin: 0; display: inline-flex; justify-content: center; align-items: center; min-height: 58rpx; padding: 0 14rpx; border-radius: 13rpx; line-height: 1.2; font-size: 23rpx; }
@@ -15,5 +17,23 @@
 .sm-panel button.sm-action { background: #f3d8b8; color: #543728; }
 .sm-panel button.sm-secondary { background: #f8ede2; color: #6d4933; }
 .sm-panel button.sm-link { background: transparent; color: #7a4d36; }
+.sm-panel button.sm-dish-action { flex: none; }
 .sm-panel button.sm-refresh { margin-top: 12rpx; }
+.sm-menu-footer { display: flex; justify-content: flex-start; margin-top: 16rpx; }
+.sm-panel button.sm-menu-refresh {
+  width: auto;
+  min-height: 44px;
+  padding: 0 22rpx;
+  border: 1rpx solid #e8d8c7;
+  border-radius: 999rpx;
+  background: #f5ece1;
+  color: #714b2f;
+  font-weight: 650;
+}
+.sm-panel button[disabled] { opacity: .62; }
 .sm-status { padding-top: 10rpx; }
+.sm-editor { margin-top: 8rpx; padding: 12rpx; border-radius: 14rpx; background: #fff5e9; }
+.sm-editor .sm-actions:first-child { margin-top: 0; }
+.sm-input-row { margin-top: 12rpx; }
+.sm-input-row button { flex: none; }
+.sm-input { min-width: 0; flex: 1; padding: 8rpx 12rpx; min-height: 50rpx; border-radius: 12rpx; border: 1rpx solid #e8c7ae; background: #fffdfa; font-size: 25rpx; }

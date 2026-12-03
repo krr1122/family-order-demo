@@ -1,7 +1,7 @@
 <!-- 菜单公用顶部：整幅火锅插画，底部叠加标题、返回按钮。 -->
 <view class="page-container">
   <view class="menu-banner" style="padding-top:{{navBarHeight}}px">
-    <image class="menu-banner-art" src="/images/head-bar-menu.png" mode="aspectFill"
+    <image class="menu-banner-art" src="/images/yier-bubu-hotpot.jpg" mode="aspectFill"
       aria-label="一二和布布一起吃火锅" />
     <view class="menu-banner-shade" aria-hidden="true"></view>
     <view class="header">

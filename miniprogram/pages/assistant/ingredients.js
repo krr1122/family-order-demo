@@ -10,6 +10,18 @@ const dataset = event => event && event.currentTarget && event.currentTarget.dat
 const uniqueIds = input => Array.isArray(input) ? [...new Set(input.filter(id => typeof id === 'string' && id.length && id.length <= 160))].slice(0, MAX_DISHES) : []
 const dateValid = date => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)
 
+function boundedRequest(pending, request, ms, message) {
+  let timer
+  const deadline = new Promise((_, reject) => {
+    request.cancelWait = () => reject(new Error(message))
+    timer = setTimeout(request.cancelWait, ms)
+  })
+  return Promise.race([pending, deadline]).finally(() => {
+    clearTimeout(timer)
+    request.cancelWait = null
+  })
+}
+
 const methods = {
   openIngredients() { return this.openIngredientsForDishes() },
   async openIngredientsForDishes(dishes) {
@@ -22,9 +34,11 @@ const methods = {
       if (ids.length) {
         await this.readIngredientPreview(ids, request)
       } else {
-        const all = typeof app.fetchAllCloudDishes === 'function' && app.globalData && app.globalData.db
-          ? await app.fetchAllCloudDishes(app.globalData.db)
-          : (await app.coupleAction('data', { op: 'get', collection: 'dishes', where: {isActive: true}, limit: MAX_CHOICES })).data
+        const list = typeof app.fetchAllCloudDishes === 'function' && app.globalData && app.globalData.db
+          ? app.fetchAllCloudDishes(app.globalData.db)
+          : app.coupleAction('data', { op: 'get', collection: 'dishes', where: { isActive: true }, limit: MAX_CHOICES })
+            .then(result => result.data)
+        const all = await boundedRequest(list, request, 12000, '读取菜单超时，请重试。')
         if (!this.current(request)) return
         const ingredientsChoices = (Array.isArray(all) ? all : []).filter(x => x && x.isActive !== false &&
           typeof x._id === 'string' && typeof x.name === 'string' && x.name.trim()).map(x => ({ id: x._id, name: x.name, selected: false }))
@@ -33,13 +47,20 @@ const methods = {
     } catch (error) {
       if (this.current(request)) this.setData({ ingredientsError: error.message || '暂时不能读取食材，请重试。' })
     } finally {
-      if (this.current(request)) this.setData({ ingredientsBusy: '' })
+      if (this._request === request) this.setData({ ingredientsBusy: '' })
       this.finish(request)
     }
   },
   closeIngredients() {
-    if (!this.data.ingredientsBusy) this.setData({ ...data })
+    if (this.data.ingredientsBusy === 'add') return
+    const request = this._request
+    if (request && request.op === 'ingredients') {
+      this.finish(request)
+      if (request.cancelWait) request.cancelWait()
+    }
+    this.setData({ ...data })
   },
+  retryIngredients() { return this.openIngredientsForDishes(this.data.ingredientsDishIds) },
   toggleIngredientDish(event) {
     if (!this.data.ingredientsOpen || this.data.ingredientsBusy || this.data.ingredientsPreviewed) return
     const id = dataset(event).id
@@ -53,7 +74,8 @@ const methods = {
     this.setData({ ingredientsChoices, ingredientsDishIds: ingredientsChoices.filter(row => row.selected).map(row => row.id), ingredientsError: '' })
   },
   async readIngredientPreview(ids, request) {
-    const result = await app.coupleAction('menuShopping', { op: 'preview', dishIds: ids })
+    const pending = app.coupleAction('menuShopping', { op: 'preview', dishIds: ids })
+    const result = await boundedRequest(pending, request, 12000, '整理食材超时，请重试。')
     if (!this.current(request)) return
     if (!result || !dateValid(result.date) || !Array.isArray(result.ingredients)) throw Error('未能读取有效的食材清单。')
     const atHome = new Set(Array.isArray(result.atHome) ? result.atHome : [])
@@ -73,7 +95,7 @@ const methods = {
     try { await this.readIngredientPreview(this.data.ingredientsDishIds, request) }
     catch (error) { if (this.current(request)) this.setData({ ingredientsError: error.message || '暂时不能读取食材，请重试。' }) }
     finally {
-      if (this.current(request)) this.setData({ ingredientsBusy: '' })
+      if (this._request === request) this.setData({ ingredientsBusy: '' })
       this.finish(request)
     }
   },
@@ -93,12 +115,13 @@ const methods = {
     if (!request) return
     this.setData({ ingredientsBusy: 'add', ingredientsError: '' })
     try {
-      await app.coupleAction('menuShopping', { op: 'add', date: this.data.ingredientsDate, dishIds: this.data.ingredientsDishIds, names, haveNames })
+      const pending = app.coupleAction('menuShopping', { op: 'add', date: this.data.ingredientsDate, dishIds: this.data.ingredientsDishIds, names, haveNames })
+      await boundedRequest(pending, request, 22000, '同步超时，请先打开采购清单核对结果。')
       if (this.current(request)) this.setData({ ingredientsNotice: names.length ? '已同步到今天的共享采购清单。家里已有的食材不列入待采购。' : '已同步家里已有的食材，没新增采购项。' })
     } catch (error) {
       if (this.current(request)) this.setData({ ingredientsError: error.message || '这次没有更新采购清单，请刷新后重试。' })
     } finally {
-      if (this.current(request)) this.setData({ ingredientsBusy: '' })
+      if (this._request === request) this.setData({ ingredientsBusy: '' })
       this.finish(request)
     }
   },

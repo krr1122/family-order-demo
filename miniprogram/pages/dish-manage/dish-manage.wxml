@@ -52,9 +52,10 @@
         <view class="dish-detail">
           <view class="dish-name-row">
             <text class="dish-name">{{dish.name}}</text>
-            <text class="tag tag-cuisine">
-              {{dish.cuisineEmoji}} {{dish.cuisineName || '家常菜'}}
-            </text>
+            <view class="tag-cuisine">
+              <text wx:if="{{dish.cuisineEmoji}}" class="tag-cuisine-icon">{{dish.cuisineEmoji}}</text>
+              <text class="tag-cuisine-label">{{dish.cuisineName || '家常菜'}}</text>
+            </view>
           </view>
           <view class="dish-meta">
             <text class="dish-price">¥{{dish.price}}</text>

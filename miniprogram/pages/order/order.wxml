@@ -59,7 +59,6 @@
 
     <view wx:else class="empty-hint">
       <text>暂无{{selectedDate === today ? '今日' : selectedDate}}{{currentTab === 'breakfast' ? '午餐' : '晚餐'}}菜品</text>
-      <text class="empty-sub">请在菜单页点击 🛒 图标加入点单</text>
     </view>
   </view>
 

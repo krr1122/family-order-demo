@@ -1,15 +1,31 @@
 const sharedMenuUi = require('./shared-menu')
 const ingredientsUi = require('./ingredients')
 const cookNotesUi = require('./cook-notes')
-const featureData = { ...sharedMenuUi.data, ...ingredientsUi.data, ...cookNotesUi.data }
+const kitchenOverviewUi = require('./kitchen-overview')
+const kitchenWebUi = require('./kitchen-web')
+const featureData = { ...sharedMenuUi.data, ...ingredientsUi.data, ...cookNotesUi.data, ...kitchenOverviewUi.data, ...kitchenWebUi.data }
 const app = getApp()
 const MODEL_PROVIDER = 'deepseek-flash'
+const SMART_MODE_KEY = 'assistantSmartMode'
 const MAX_MESSAGE = 300
 const MAX_RENDERED = 40
+const MENU_CONTEXT_TTL = 15 * 60 * 1000
+const SMART_PANELS = {
+  today: { label: '今日厨房', open: 'openKitchenToday', target: '#assistant-overview', visible: 'overviewMode' },
+  ranking: { label: '菜品排行', open: 'openKitchenRanking', target: '#assistant-overview', visible: 'overviewMode' },
+  shared_menu: { label: '双人菜单', open: 'openSharedMenu', target: '#assistant-shared-menu', visible: 'sharedMenuOpen' },
+  saved_meals: { label: '收藏的搭配', open: 'openSavedMeals', target: '#assistant-saved-meals', visible: 'savedMealsOpen' },
+  ingredients: { label: '食材与采购', open: 'openIngredients', visible: 'ingredientsOpen', toolsOpen: true },
+  cook_notes: { label: '做菜备注', open: 'openCookNotes', target: '#assistant-cook-notes', visible: 'cookNotesOpen', toolsOpen: true },
+  shopping: { label: '采购清单', open: 'goTodayShopping' }
+}
 const MEAL = { breakfast: '午餐', dinner: '晚餐' }
 
 function dataset(event) { return event && event.currentTarget ? event.currentTarget.dataset : {} }
 function cleanText(value) { return typeof value === 'string' ? value.trim() : '' }
+function accountScope(account) {
+  return account && account.paired ? [account.pairId, account.memberId, account.openId].join('|') : ''
+}
 function displayProposal(raw, index) {
   if (!raw || !['add', 'cancel'].includes(raw.kind) || !raw.token ||
       !MEAL[raw.mealType] || !/^\d{4}-\d{2}-\d{2}$/.test(raw.date || '')) return null
@@ -26,27 +42,37 @@ Page({
   ...sharedMenuUi.methods,
   ...ingredientsUi.methods,
   ...cookNotesUi.methods,
+  ...kitchenOverviewUi.methods,
+  ...kitchenWebUi.methods,
   data: {
     ...featureData,
-    paired: false, toolsOpen: false, modelAvailable: false, modelConsent: false, modelInfo: 'checking', busy: '', error: '',
-    draft: '', mealType: 'breakfast', messages: [], scrollTarget: '', proposal: null,
+    paired: false, toolsOpen: false, modelAvailable: false, modelConsent: false, kitchenAvailable: false, modelInfo: 'checking', busy: '', error: '',
+    draft: '', mealType: 'breakfast', messages: [], scrollTarget: '', proposal: null, smartPanelLabel: '',
     cancelChoices: [], showCancelPicker: false, selectedCancelId: '',
-    examples: ['今天谁做饭？', '吐槽一下今晚菜单', '这周喜欢和不喜欢什么？', '记住我不喜欢香菜', '介绍一下可乐鸡翅', '午餐和昨天一样', '取消我点的单']
+    examples: ['今天谁做饭？', '吐槽一下今晚菜单', '这周喜欢和不喜欢什么？', '记住我不喜欢香菜', '介绍一下可乐鸡翅', '可乐鸡翅怎么做？', '我今天有点累，联网推荐省事的菜', '往菜单里加一道可乐鸡翅', '午餐和昨天一样', '取消我点的单']
   },
 
   onShow() {
     this._visible = true
     const account = app.getAccount()
     const paired = !!(account && account.paired)
-    const scope = paired ? [account.pairId, account.memberId, account.openId].join('|') : ''
+    const scope = accountScope(account)
     if (scope !== this._scope) {
       this._scope = scope
       this._messageId = 0
+      this._smartTurns = []
+      this._kitchenContext = null
+      this._lastLookupAt = 0
+      this._mealContext = null
+      this._smartPanel = null
+      this._pendingOrderPreview = false
+      this._cancelContext = null
+      this._preferSmart = !app.getStorageSync || app.getStorageSync(SMART_MODE_KEY) !== false
       this._request = null
       this.resetCookNotes()
       this.setData({
-        ...featureData, toolsOpen: false, modelAvailable: false, modelConsent: false, modelInfo: 'checking', draft: '', busy: '', error: '', messages: [],
-        scrollTarget: '', proposal: null, cancelChoices: [], showCancelPicker: false, selectedCancelId: ''
+        ...featureData, toolsOpen: false, modelAvailable: false, modelConsent: false, kitchenAvailable: false, modelInfo: 'checking', draft: '', busy: '', error: '', messages: [],
+        scrollTarget: '', proposal: null, smartPanelLabel: '', cancelChoices: [], showCancelPicker: false, selectedCancelId: ''
       })
     }
     this.setData({ paired })
@@ -63,9 +89,13 @@ Page({
       const result = await app.coupleAction('assistant', { op: 'info' })
       if (!this._visible || this._scope !== scope || this._infoKey !== key) return
       const modelAvailable = result.modelAvailable === true && result.modelProvider === MODEL_PROVIDER
-      this.setData({ modelAvailable, modelConsent: modelAvailable && this.data.modelConsent, modelInfo: modelAvailable ? 'ready' : 'unconfigured' })
+      this.setData({
+        modelAvailable, kitchenAvailable: modelAvailable && result.kitchenAvailable === true,
+        modelConsent: modelAvailable && this._preferSmart,
+        modelInfo: modelAvailable ? 'ready' : 'unconfigured'
+      })
     } catch (_) {
-      if (this._visible && this._scope === scope && this._infoKey === key) this.setData({ modelAvailable: false, modelConsent: false, modelInfo: 'error' })
+      if (this._visible && this._scope === scope && this._infoKey === key) this.setData({ modelAvailable: false, modelConsent: false, kitchenAvailable: false, modelInfo: 'error' })
     }
   },
 
@@ -83,20 +113,16 @@ Page({
   },
 
   toggleModel() {
-    if (!this._visible || !this.data.paired || !this.data.toolsOpen || !this.data.modelAvailable || this.data.busy) return
-    if (this.data.modelConsent) { this.setData({ modelConsent: false }); return }
-    const scope = this._scope
-    wx.showModal({
-      title: '开启布布小助手聪明模式？',
-      content: '仅本次会话生效，不设每日次数上限。当前消息可能发给 DeepSeek Flash，API 按量计费。不会附带历史、订单或情侣空间内容，请别发送敏感信息。',
-      confirmText: '本次开启',
-      cancelText: '继续不用',
-      success: ({ confirm }) => {
-        if (confirm && this._visible && scope === this._scope && this.data.toolsOpen && this.data.modelAvailable && !this.data.busy) {
-          this.setData({ modelConsent: true })
-        }
-      }
-    })
+    if (!this._visible || !this.data.paired || !this.data.toolsOpen || !this.data.modelAvailable || this.data.busy ||
+        accountScope(app.getAccount()) !== this._scope) return
+    this._preferSmart = !this.data.modelConsent
+    this._smartTurns = []
+    this._kitchenContext = null
+    this._lastLookupAt = Date.now()
+    this._mealContext = null
+    this._smartPanel = null
+    if (app.setStorageSync) app.setStorageSync(SMART_MODE_KEY, this._preferSmart)
+    this.setData({ modelConsent: this._preferSmart, smartPanelLabel: '' })
   },
 
   pickMeal(event) { const mealType = dataset(event).meal; if (!this.data.busy && MEAL[mealType]) this.setData({ mealType }) },
@@ -120,26 +146,44 @@ Page({
 
   begin(op) {
     if (this.data.busy || !this._visible || !this.data.paired || !this._scope) return null
+    if (accountScope(app.getAccount()) !== this._scope) {
+      this.onShow()
+      return null
+    }
     const request = { op, scope: this._scope }
     this._request = request
     this.setData({ busy: op, error: '' })
     return request
   },
   current(request) {
-    const account = app.getAccount()
-    const scope = account && account.paired ? [account.pairId, account.memberId, account.openId].join('|') : ''
-    return this._request === request && this._scope === request.scope && scope === request.scope
+    return this._request === request && this._scope === request.scope && accountScope(app.getAccount()) === request.scope
   },
   finish(request) {
-    if (!this.current(request)) return
+    if (this._request !== request) return
     this._request = null
     this.setData({ busy: '' })
   },
 
   async send() {
     const text = cleanText(this.data.draft)
-    if (!text) return
-    if (this._visible && this.data.paired && !this.data.busy &&
+    if (!text || this.data.sharedMenuBusy || this.data.modelInfo === 'checking') return
+    const smart = this.data.modelAvailable && this.data.modelConsent
+    if (!smart && this._visible && this.data.paired && !this.data.busy) {
+      const overview = kitchenOverviewUi.overviewIntent(text)
+      if (overview) {
+        this.discardProposal()
+        this.setData({ draft: '', error: '' })
+        this.pushMessages(['user', text])
+        return this.loadKitchenOverview(overview)
+      }
+      if (this.swapSharedMenuByPhrase(text)) {
+        this.discardProposal()
+        this.setData({ draft: '', error: '' })
+        this.pushMessages(['user', text], ['assistant', '换菜结果会显示在今日推荐里。'])
+        return
+      }
+    }
+    if (!smart && this._visible && this.data.paired && !this.data.busy &&
         /^(?:(?:布布(?:管家)?)[，,：:\s]*)?(?:(?:今天晚上|今晚|今天的?晚餐|晚餐|晚上)(?:可以)?(?:吃(?:点)?(?:什么|啥)(?:好)?|有(?:什么|啥)(?:好吃的|推荐))|(?:推荐(?:一下)?|看看)(?:今天的?|今晚的?)?晚餐|双人菜单)[呀啊呢吗？?！!。\s]*$/.test(text)) {
       this.discardProposal()
       this.setData({ draft: '', error: '', toolsOpen: true })
@@ -149,26 +193,115 @@ Page({
     const request = this.begin('chat')
     if (!request) return
     this.discardProposal(true)
+    this.setData(kitchenWebUi.data)
+    let nextPanel
     try {
-      const result = await app.coupleAction('assistant', {
-        op: 'chat', text, mealType: this.data.mealType,
-        modelConsent: !!(this.data.modelAvailable && this.data.modelConsent),
-        modelProvider: MODEL_PROVIDER
+      const kitchenContext = smart && this.currentKitchenContext()
+      const cancelHint = /取消|撤销|撤掉|退掉|不要了|不想要了|不用了/.test(text)
+      const recentOrder = cancelHint && app.recentKitchenOrder && app.recentKitchenOrder()
+      const settings = {
+        modelConsent: smart,
+        modelProvider: MODEL_PROVIDER,
+        ...(smart ? { smartTools: true, ...(this.data.kitchenAvailable ? { kitchenConsent: true } : {}) } : {})
+      }
+      let result = await app.coupleAction('assistant', {
+        op: 'chat', text, mealType: this.data.mealType, ...settings,
+        ...(smart && this._smartTurns.length ? { turns: this._smartTurns } : {}),
+        ...(kitchenContext ? { kitchenContext } : {}),
+        ...(smart && this._mealContext ? { mealContext: this._mealContext } : {}),
+        ...(recentOrder ? { recentOrder } : {}),
+        ...(this._cancelContext ? { cancelContext: this._cancelContext } : {}),
+        ...(cancelHint && this._pendingOrderPreview ? { pendingOrderPreview: true } : {})
       })
       if (!this.current(request)) return
-      const reply = cleanText(result.reply)
+      if (smart && result.lookup) {
+        this._kitchenContext = null
+        this._lastLookupAt = Date.now()
+        result = { ...await app.coupleAction('assistant', { op: 'smartLookup', text, lookup: result.lookup, ...settings }), usedModel: true }
+        if (!this.current(request)) return
+        if (result.kitchenContext) this.rememberKitchenContext(result.kitchenContext)
+      }
+      nextPanel = smart ? result.panel : null
+      let reply = cleanText(result.reply)
+      if (smart && result.usedModel && this._smartPanel &&
+          /^(?:(?:怎么|还是|好像))?(?:没有|没)(?:打开|看到)(?:呀|啊|吗|呢)?[。？?!！]*$/.test(text)) {
+        nextPanel = { name: this._smartPanel }
+        reply = '来，布布再带你去看看「' + SMART_PANELS[this._smartPanel].label + '」。'
+      }
       if (!reply) throw Error('未收到布布的回答，请重试。')
       this.pushMessages(['user', text], ['assistant', reply, result.usedModel])
-      this.setData({ draft: '' })
+      if (smart && result.modelTurn) this._smartTurns = this._smartTurns.concat({ question: text, answer: reply }).slice(-2)
+      else this._smartTurns = []
+      this._smartPanel = null
+      this.showKitchenResult(result)
+      this.setData({ draft: '', smartPanelLabel: '' })
+      this._cancelContext = result.cancelContext || null
+      this._mealContext = smart && result.mealContext || null
       const proposal = displayProposal(result.proposal, 0)
+      this._pendingOrderPreview = !!proposal && proposal.kind === 'add'
       const choices = Array.isArray(result.cancelChoices) ? result.cancelChoices : []
       const cancelChoices = choices.map(displayProposal).filter(x => x && x.kind === 'cancel')
       if (proposal && proposal.kind === 'cancel' && !cancelChoices.length) cancelChoices.push(proposal)
       if (cancelChoices.length) {
         this.setData({ cancelChoices, showCancelPicker: this._visible, selectedCancelId: cancelChoices.length === 1 ? cancelChoices[0].choiceId : '' })
-      } else if (proposal && proposal.kind === 'add') this.setData({ proposal })
+      } else if (proposal && proposal.kind === 'add') {
+        this.setData({ proposal }, () => this.scrollToKitchen('#assistant-order-preview'))
+      }
     } catch (err) {
       if (this.current(request)) this.setData({ error: err.message || '消息未发送，请重试。' })
+    } finally {
+      this.finish(request)
+    }
+    if (nextPanel && this._visible && request.scope === accountScope(app.getAccount())) return this.runSmartPanel(nextPanel)
+  },
+
+  rememberKitchenContext(value) {
+    this._kitchenContext = { value, version: app._sessionVersion, at: Date.now() }
+  },
+  currentKitchenContext() {
+    const recent = typeof app.recentSavedKitchenDish === 'function' ? app.recentSavedKitchenDish() : null
+    const current = this._kitchenContext
+    const context = recent && recent.at >= this._lastLookupAt && (!current || recent.at > current.at) ? recent : current
+    if (!context || context.version !== app._sessionVersion || Date.now() - context.at >= MENU_CONTEXT_TTL) return null
+    return context.value
+  },
+
+  scrollToKitchen(selector) {
+    if (!selector || !this._visible || accountScope(app.getAccount()) !== this._scope || typeof wx.pageScrollTo !== 'function') return
+    wx.pageScrollTo({ selector, duration: 180 })
+  },
+  retrySmartPanel() {
+    if (this._smartPanel) return this.runSmartPanel({ name: this._smartPanel })
+  },
+  runSmartPanel(panel) {
+    const name = panel.name === 'swap' ? 'shared_menu' : panel.name
+    const entry = SMART_PANELS[name]
+    if (!Object.prototype.hasOwnProperty.call(SMART_PANELS, name) || !this._visible || this.data.busy || accountScope(app.getAccount()) !== this._scope) return
+    this._smartPanel = name
+    if (entry.toolsOpen) this.setData({ toolsOpen: true })
+    const swap = panel.name === 'swap' && this.swapSharedMenuByPhrase(panel.request || '')
+    const request = swap ? undefined : this[entry.open]()
+    this.setData({ smartPanelLabel: entry.label }, () => {
+      if (this.data[entry.visible]) this.scrollToKitchen(entry.target)
+    })
+    return request
+  },
+
+  async pickMenuSearchDish(event) {
+    const dishId = dataset(event).id
+    if (!this.data.menuSearch.some(dish => dish.id === dishId)) return
+    const request = this.begin('menu-pick')
+    if (!request) return
+    try {
+      const result = await app.coupleAction('assistant', { op: 'prepareMenuPick', dishId, mealType: this.data.mealType })
+      if (!this.current(request)) return
+      this.discardProposal(true)
+      this.pushMessages(['assistant', result.reply])
+      const proposal = displayProposal(result.proposal, 0)
+      this._pendingOrderPreview = !!proposal
+      if (proposal) this.setData({ proposal }, () => this.scrollToKitchen('#assistant-order-preview'))
+    } catch (err) {
+      if (this.current(request)) this.setData({ error: err.message || '暂时不能准备这道菜，请重试。' })
     } finally {
       this.finish(request)
     }
@@ -177,6 +310,10 @@ Page({
   discardProposal(force = false) {
     if (this.data.busy && force !== true) return
     this.setData({ proposal: null, cancelChoices: [], selectedCancelId: '', showCancelPicker: false })
+  },
+  dismissAddPreview() {
+    this._pendingOrderPreview = false
+    this.discardProposal()
   },
   openCancelSelection() {
     if (!this.data.busy && this.data.cancelChoices.length) this.setData({ showCancelPicker: true, error: '' })
@@ -206,7 +343,9 @@ Page({
       const result = await app.coupleAction('assistant', { op: 'apply', token: proposal.token })
       if (!this.current(request)) return
       this.discardProposal(true)
-      if (result.order && typeof app.cacheOrderResult === 'function') app.cacheOrderResult({ data: result.order })
+      this._pendingOrderPreview = false
+      this._cancelContext = null
+      if (result.order && typeof app.cacheOrderResult === 'function') app.cacheOrderResult({ data: result.order }, undefined, true)
       if (result.removedOrderId && typeof app.cacheOrderResult === 'function') app.cacheOrderResult({ data: null }, result.removedOrderId)
       app.globalData.needRefreshOrder = true
       app.globalData.needRefreshOrders = true
