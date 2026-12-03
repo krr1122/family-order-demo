@@ -1,0 +1,87 @@
+<view class="moments-page">
+  <view class="moments-head">
+    <view class="moments-path">一二布布厨房 / 我们的小角落</view>
+    <view class="moments-title">情侣空间</view>
+    <view class="moments-note">喜欢的菜、认真写的好评，还有想留给对方的一句话。</view>
+  </view>
+
+  <view wx:if="{{!paired}}" class="panel">
+    <view class="panel-title">先绑定，再一起留下回忆</view>
+    <view class="section-tip muted">这里只有绑定的两个人可以看到彼此的收藏、评价和心情。</view>
+    <button class="primary" bindtap="goCouple">去情侣厨房</button>
+  </view>
+
+  <block wx:else>
+    <view class="panel">
+      <view class="panel-title">留一条</view>
+      <view class="segment" aria-label="选择要发表的内容">
+        <button class="segment-btn {{formMode === 'review' ? 'segment-current' : ''}}" data-mode="review" bindtap="chooseForm" disabled="{{busy}}">评菜</button>
+        <button class="segment-btn {{formMode === 'mood' ? 'segment-current' : ''}}" data-mode="mood" bindtap="chooseForm" disabled="{{busy}}">写心情</button>
+      </view>
+      <view wx:if="{{formMode === 'review'}}" class="form">
+        <picker mode="selector" range="{{dishes}}" range-key="name" value="{{reviewDishIndex}}" bindchange="selectReviewDish" disabled="{{busy || !dishes.length}}">
+          <view class="pick">{{reviewDishName || (dishes.length ? '选择你尝过的菜 ›' : '还没有可以评价的菜')}}</view>
+        </picker>
+        <view class="stars" aria-label="菜品星级">
+          <button wx:for="{{stars}}" wx:key="*this" data-rating="{{item}}" aria-label="{{item}} 星" class="star {{rating >= item ? 'star-active' : ''}}" bindtap="chooseRating" disabled="{{busy}}">{{rating >= item ? '★' : '☆'}} {{item}}</button>
+        </view>
+        <textarea class="field" maxlength="280" placeholder="口味怎么样？下次想怎么做？" value="{{reviewText}}" bindinput="inputReview" disabled="{{busy}}"/>
+        <view class="field-meta">{{reviewText.length}} / 280</view>
+        <button class="primary" bindtap="publishReview" loading="{{busy === 'review'}}" disabled="{{busy || !reviewDishId || !rating}}">发表评价</button>
+      </view>
+      <view wx:else class="form">
+        <textarea class="field" maxlength="240" placeholder="今天想和对方说点什么？" value="{{moodText}}" bindinput="inputMood" disabled="{{busy}}"/>
+        <view class="field-meta">{{moodText.length}} / 240</view>
+        <button class="primary" bindtap="publishMood" loading="{{busy === 'mood'}}" disabled="{{busy || !moodText}}">留下心情</button>
+      </view>
+      <view wx:if="{{writeError}}" class="error-text" role="alert">{{writeError}}</view>
+    </view>
+
+    <view class="panel">
+      <view class="panel-title">爱吃的菜</view>
+      <picker mode="selector" range="{{dishes}}" range-key="name" value="{{favoriteDishIndex}}" bindchange="selectFavoriteDish" disabled="{{busy || !dishes.length}}">
+        <view class="pick">{{favoriteDishName || (dishes.length ? '选择要收藏的菜 ›' : '还没有可以收藏的菜')}}</view>
+      </picker>
+      <view wx:if="{{favoriteDishId}}" class="button-row">
+        <view class="muted">{{favoritePreviewText}}</view>
+        <button class="heart {{favoriteMine ? 'heart-selected' : ''}}" bindtap="toggleFavorite" disabled="{{busy}}" aria-label="{{favoriteMine ? '移除我的收藏' : '收藏这道菜'}}">{{favoriteMine ? '♥ 已喜欢' : '♡ 喜欢'}}</button>
+      </view>
+      <view wx:for="{{favorites}}" wx:key="dishId" class="favorite-row">
+        <image wx:if="{{item.displayImage}}" src="{{item.displayImage}}" class="dish-mini" mode="aspectFill"/>
+        <view class="favorite-text">
+          <view class="favorite-name">{{item.dishName}}</view>
+          <view class="muted">{{item.people}}</view>
+        </view>
+        <button class="heart {{item.mine ? 'heart-selected' : ''}}" bindtap="toggleFavorite" data-id="{{item.dishId}}" disabled="{{busy}}" aria-label="{{item.mine ? '移除我的收藏' : '收藏这道菜'}}">{{item.mine ? '♥ 已喜欢' : '♡ 喜欢'}}</button>
+      </view>
+      <button wx:if="{{favoritesHasMore}}" class="pick" bindtap="loadMoreFavorites" disabled="{{loading || busy}}">更多爱吃的菜</button>
+      <view wx:if="{{!loading && !favorites.length}}" class="empty muted">这里还空着，收藏第一道喜欢的菜吧。</view>
+    </view>
+
+    <view class="panel">
+      <view class="panel-top">
+        <view class="panel-title">我们的记录</view>
+        <button class="flat" bindtap="refresh" loading="{{loading}}" disabled="{{loading || busy}}">刷新</button>
+      </view>
+      <view class="segment" aria-label="按类型筛选记录">
+        <button wx:for="{{filters}}" wx:key="key" data-key="{{item.key}}" class="segment-btn {{filter === item.key ? 'segment-current' : ''}}" bindtap="chooseFilter">{{item.name}}</button>
+      </view>
+      <view wx:if="{{readError}}" class="section-tip error-text" role="alert">{{readError}}</view>
+      <view wx:elif="{{loading && !visibleEntries.length}}" class="empty muted">正在加载两个人的记录…</view>
+      <view wx:elif="{{!visibleEntries.length}}" class="empty muted">{{filter === 'all' ? '还没有记录，从一条好评或心情开始吧。' : '这个分类还没有记录。'}}</view>
+      <view wx:for="{{visibleEntries}}" wx:key="_id" class="timeline-row">
+        <view class="timeline-meta">
+          <text class="timeline-kind">{{item.actorName}} · {{item.kindLabel}}</text>
+          <text class="timeline-time">{{item.time}}</text>
+        </view>
+        <view wx:if="{{item.kind === 'review'}}" class="timeline-dish">{{item.dishName}} · {{item.stars}} {{item.rating}} 星</view>
+        <view wx:if="{{item.text}}" class="timeline-body">{{item.text}}</view>
+        <view class="timeline-foot">
+          <text class="muted">{{item.likeCount ? item.likeCount + ' 个爱心' : ''}}</text>
+          <button wx:if="{{item.canLike && !item.mine}}" class="heart {{item.likedByMe ? 'heart-selected' : ''}}" data-id="{{item._id}}" bindtap="toggleLike" disabled="{{busy}}" aria-label="{{item.likedByMe ? '取消爱心' : '送一个爱心'}}">{{item.likedByMe ? '♥ 已点赞' : '♡ 点赞'}}</button>
+        </view>
+      </view>
+      <button wx:if="{{hasMore}}" class="pick" bindtap="loadMoreEntries" disabled="{{loading || busy}}">更早的记录</button>
+    </view>
+  </block>
+</view>

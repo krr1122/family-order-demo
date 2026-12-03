@@ -4,14 +4,12 @@
 价格直接显示 ¥{{price}}。
 -->
 <view class="container">
-  <!-- 自定义导航栏：卡通脸上半 -->
-  <view class="custom-nav" style="height:{{navBarHeight}}px">
-    <image class="nav-img" src="/images/head-nav-order.png" mode="scaleToFill" />
-  </view>
+  <!-- 自定义导航栏：顶部安全区 -->
+  <view class="custom-nav" style="height:{{navBarHeight}}px"></view>
 
-  <!-- 日期选择：卡通脸下半 -->
+  <!-- 日期选择：布布熊脸装饰 -->
   <view class="date-section">
-    <image class="head-img" src="/images/head-bar-order.png" mode="scaleToFill" />
+    <image class="bubu-masthead-face" src="/images/bubu-chef.png" mode="aspectFit" />
     <picker mode="date" value="{{selectedDate}}" bindchange="onDateChange">
       <view class="date-picker-wrap">
         <text class="date-text">📅 {{selectedDate}}</text>
@@ -45,7 +43,7 @@
     </view>
 
     <view wx:if="{{todayDishes.length > 0}}" class="dish-list">
-      <view wx:for="{{todayDishes}}" wx:key="dishId" class="dish-row {{item.confirmed ? 'dish-confirmed' : ''}}">
+      <view wx:for="{{todayDishes}}" wx:key="_key" class="dish-row {{item.confirmed ? 'dish-confirmed' : ''}}">
         <view class="dish-info">
           <text class="dish-name">{{item.name}}</text>
           <text class="dish-price">¥{{item.price}}</text>
@@ -53,7 +51,7 @@
         <view wx:if="{{item.confirmed}}" class="dish-status">
           <text class="confirmed-badge">✅ 已下单</text>
         </view>
-        <view wx:elif="{{!item.confirmed}}" class="dish-actions">
+        <view wx:elif="{{item.editable}}" class="dish-actions">
           <view class="remove-btn" data-index="{{index}}" bindtap="removeTodayDish">✕</view>
         </view>
       </view>
@@ -65,11 +63,19 @@
     </view>
   </view>
 
+  <view wx:if="{{sharedCookNotes.length}}" class="section-card order-cook-notes">
+    <view class="section-header"><text class="section-title">上次怎么做</text></view>
+    <view wx:for="{{sharedCookNotes}}" wx:key="key" class="order-cook-note">
+      <view class="order-cook-note-title">{{item.dishName}} · {{item.displayName}}</view>
+      <view class="order-cook-note-body">{{item.text}}</view>
+    </view>
+  </view>
+
   <!-- 确认下单 + 取消预定 按钮 -->
   <view wx:if="{{hasPending}}" class="confirm-wrap">
     <view class="confirm-info">
-      <text class="confirm-count">共 {{todayDishes.length}} 道菜</text>
-      <text class="confirm-total">合计: ¥{{todayTotal}}</text>
+      <text class="confirm-count">待确认 {{pendingCount}} 道菜</text>
+      <text class="confirm-total">待确认合计: ¥{{pendingTotal}}</text>
     </view>
     <view class="confirm-actions">
       <button class="confirm-btn" bindtap="confirmOrder" disabled="{{confirming}}">

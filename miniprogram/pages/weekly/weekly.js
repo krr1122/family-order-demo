@@ -1,734 +1,239 @@
 const app = getApp()
+const meals = ['breakfast', 'dinner']
+const inWeek = (order, start, end) => order.date >= start && order.date <= end
+const presentOrderId = (order, index) => order._id || [order.date, order.mealType, order.creatorOpenId || '', order.createTime || '', index].join(':')
+const sumDishes = (dishes) => app.sumOrderTotal(dishes)
 
 Page({
   data: {
-    weekOffset: 0,
-    weekLabel: '',
-    weekDays: [],
-    weekOrders: [],
-    weeklyTotal: 0,
-    loading: true,
-    editMode: false,
-    editSelectedCount: 0,
-    pendingDeletions: [],
-    newNotificationCount: 0
+    weekOffset: 0, weekLabel: '', weekDays: [], weeklyTotal: 0,
+    loading: true, editMode: false, editSelectedCount: 0, newNotificationCount: 0
   },
 
   onLoad() {
-    // 加载待删追踪列表
-    var pending = wx.getStorageSync('pendingDeletions') || []
-    this.setData({ pendingDeletions: pending })
+    if (!app.canEnterKitchen()) return
     this.buildWeek()
-    this.loadWeekOrders()
   },
 
   onShow() {
-    if (typeof this.getTabBar === 'function' && this.getTabBar()) {
-      this.getTabBar().setData({ selected: 2 })
-    }
+    if (!app.canEnterKitchen()) return
+    if (typeof this.getTabBar === 'function' && this.getTabBar()) this.getTabBar().setData({ selected: 2 })
     this.loadWeekOrders()
-    // 检测 needRefreshOrders 标记，强制从云端同步订单
-    if (app.globalData.needRefreshOrders) {
-      app.globalData.needRefreshOrders = false
-      this.loadWeekOrders()
-    }
   },
 
-  // 上一周
-  prevWeek() {
-    this.setData({ weekOffset: this.data.weekOffset - 1 })
+  onPullDownRefresh() {
+    return this.loadWeekOrders().finally(() => wx.stopPullDownRefresh())
+  },
+
+  prevWeek() { this.changeWeek(-1) },
+  nextWeek() { if (this.data.weekOffset < 0) this.changeWeek(1) },
+
+  changeWeek(offset) {
+    if (this._deleting) return
+    this.setData({ weekOffset: this.data.weekOffset + offset, editMode: false, editSelectedCount: 0 })
     this.buildWeek()
     this.loadWeekOrders()
   },
 
-  // 下一周
-  nextWeek() {
-    if (this.data.weekOffset >= 0) return
-    this.setData({ weekOffset: this.data.weekOffset + 1 })
-    this.buildWeek()
-    this.loadWeekOrders()
-  },
-
-  // 构建本周7天的日期
   buildWeek() {
-    var now = new Date()
-    var dayOfWeek = now.getDay() || 7
-    var monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOfWeek + 1)
-    monday.setDate(monday.getDate() + this.data.weekOffset * 7)
-
-    var days = []
-    var dayNames = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
-    var today = this.formatDate(new Date())
-
-    for (var i = 0; i < 7; i++) {
-      var d = new Date(monday)
-      d.setDate(monday.getDate() + i)
-      var dateStr = this.formatDate(d)
-      days.push({
-        date: dateStr,
-        dayName: dayNames[i],
-        dayNum: d.getDate(),
-        isToday: dateStr === today,
-        breakfast: [],
-        dinner: [],
-        dayTotal: 0
-      })
-    }
-
-    var sunday = new Date(monday)
-    sunday.setDate(monday.getDate() + 6)
-    var weekLabel = this.formatDate(monday).substring(5) + ' ~ ' + this.formatDate(sunday).substring(5)
-    if (this.data.weekOffset === 0) weekLabel = '本周 (' + weekLabel + ')'
-    else if (this.data.weekOffset === -1) weekLabel = '上周 (' + weekLabel + ')'
-
-    this.setData({ weekDays: days, weekLabel: weekLabel })
-  },
-
-  // 加载本周订单
-  async loadWeekOrders() {
-    this.setData({ loading: true })
-    try {
-      var weekDays = this.data.weekDays
-      if (!weekDays || weekDays.length === 0) {
-        console.warn('[一二布布厨房] weekDays 为空，重新构建')
-        this.buildWeek()
-        weekDays = this.data.weekDays
-      }
-      if (!weekDays || weekDays.length === 0) {
-        console.error('[一二布布厨房] weekDays 构建失败')
-        this.setData({ loading: false })
-        return
-      }
-      var startDate = weekDays[0].date
-      var endDate = weekDays[6].date
-    
-      var orders = []
-    
-      var localOrders = wx.getStorageSync('orders') || []
-      orders = localOrders.filter(function(o) {
-        return o.date >= startDate && o.date <= endDate
-      })
-    
-      if (app.globalData.cloudReady && app.globalData.db) {
-        try {
-          var db = app.globalData.db
-          var res = await db.collection('orders')
-            .where({
-              date: db.command.gte(startDate).and(db.command.lte(endDate))
-            })
-            .orderBy('date', 'asc')
-            .limit(100)
-            .get()
-          if (res.data && res.data.length > 0) {
-            // 云端优先策略：同 key 订单用云端版本（确保其他设备的删除同步生效）
-            // 本地独有的订单仍然保留，云端独有的订单追加
-            var cloudKeys = {}
-            for (var ci = 0; ci < res.data.length; ci++) {
-              var co = res.data[ci]
-              var key = co.date + '_' + co.mealType + '_' + (co.creatorOpenId || '')
-              cloudKeys[key] = co
-            }
-            var mergedOrders = []
-            for (var li = 0; li < orders.length; li++) {
-              var lo = orders[li]
-              var key = lo.date + '_' + lo.mealType + '_' + (lo.creatorOpenId || '')
-              if (cloudKeys.hasOwnProperty(key)) {
-                // 云端有该订单 → 用云端版本（其他设备的删除操作已生效）
-                mergedOrders.push(cloudKeys[key])
-                delete cloudKeys[key]
-              } else {
-                // 本地独有的订单（确认时网络中断未同步到云端）
-                mergedOrders.push(lo)
-              }
-            }
-            // 追加云端独有的订单（其他用户在别处创建的）
-            for (var key in cloudKeys) {
-              mergedOrders.push(cloudKeys[key])
-            }
-            orders = mergedOrders
-          }
-        } catch (err) {
-          console.warn('[一二布布厨房] 云数据库同步失败，使用本地数据')
-        }
-      }
-
-      for (var i = 0; i < weekDays.length; i++) {
-        weekDays[i].breakfast = []
-        weekDays[i].dinner = []
-        weekDays[i].dayTotal = 0
-      }
-
-      var weeklyTotal = 0
-      var pendingDeletions = this.data.pendingDeletions || []
-      for (var j = 0; j < orders.length; j++) {
-        var order = orders[j]
-        var orderDishes = order.dishes || []
-        
-        // 检查订单中是否所有菜品都已标记待删
-        var allDishesDeleted = orderDishes.length > 0
-        for (var di = 0; di < orderDishes.length; di++) {
-          var dishInOrder = orderDishes[di]
-          var isDishDeleted = false
-          for (var pd = 0; pd < pendingDeletions.length; pd++) {
-            if (pendingDeletions[pd].date === order.date &&
-                pendingDeletions[pd].mealType === order.mealType &&
-                pendingDeletions[pd].dishId === dishInOrder.dishId) {
-              isDishDeleted = true
-              break
-            }
-          }
-          if (!isDishDeleted) {
-            allDishesDeleted = false
-            break
-          }
-        }
-        if (allDishesDeleted) continue
-        for (var k = 0; k < weekDays.length; k++) {
-          if (weekDays[k].date === order.date) {
-            if (order.mealType === 'breakfast') {
-              weekDays[k].breakfast = weekDays[k].breakfast.concat(order.dishes || [])
-            } else {
-              weekDays[k].dinner = weekDays[k].dinner.concat(order.dishes || [])
-            }
-            weekDays[k].dayTotal = app.toFixed1(weekDays[k].dayTotal + (order.totalPrice || 0))
-            weeklyTotal = app.toFixed1(weeklyTotal + (order.totalPrice || 0))
-            break
-          }
-        }
-      }
-
-      // 过滤待删的单个菜品（订单还在但部分菜品被删）
-      for (var di = 0; di < weekDays.length; di++) {
-        weekDays[di].breakfast = this._filterDeletedDishes(weekDays[di].breakfast, weekDays[di].date, 'breakfast', pendingDeletions)
-        weekDays[di].dinner = this._filterDeletedDishes(weekDays[di].dinner, weekDays[di].date, 'dinner', pendingDeletions)
-      }
-
-      for (var di = 0; di < weekDays.length; di++) {
-        for (var bi = 0; bi < weekDays[di].breakfast.length; bi++) {
-          weekDays[di].breakfast[bi]._selected = false
-        }
-        for (var dni = 0; dni < weekDays[di].dinner.length; dni++) {
-          weekDays[di].dinner[dni]._selected = false
-        }
-      }
-
-      this.setData({
-        weekDays: weekDays,
-        weeklyTotal: weeklyTotal,
-        loading: false
-      })
-
-      // 清理过期的 pendingDeletions（当前周所有订单中已不存在的菜品标记）
-      pendingDeletions = this.data.pendingDeletions || []
-      var allActiveDishKeys = {}
-      for (var oi = 0; oi < orders.length; oi++) {
-        var od = orders[oi].dishes || []
-        for (var di = 0; di < od.length; di++) {
-          allActiveDishKeys[orders[oi].date + '_' + orders[oi].mealType + '_' + od[di].dishId] = true
-        }
-      }
-      var newPending = pendingDeletions.filter(function(pd) {
-        return allActiveDishKeys[pd.date + '_' + pd.mealType + '_' + pd.dishId]
-      })
-      if (newPending.length !== pendingDeletions.length) {
-        this.setData({ pendingDeletions: newPending })
-        wx.setStorageSync('pendingDeletions', newPending)
-      }
-
-      // 检测未读通知（任何用户都检测，云数据权限控制可读范围）
-      this.checkNewNotifications()
-
-      // 同步清理 localStorage：用云端优先合并结果替换本周旧订单，确保跨设备同步
-      var pendingDeletions = this.data.pendingDeletions || []
-      if (pendingDeletions.length > 0 || orders.length > 0) {
-        var currentOrders = wx.getStorageSync('orders') || []
-        // 构建当前周合并结果的 key 集合
-        var mergedKeys = {}
-        for (var woi = 0; woi < orders.length; woi++) {
-          var wo = orders[woi]
-          mergedKeys[wo.date + '_' + wo.mealType + '_' + (wo.creatorOpenId || '')] = true
-        }
-        // 保留非本周的订单
-        var remaining = currentOrders.filter(function(o) {
-          var key = o.date + '_' + o.mealType + '_' + (o.creatorOpenId || '')
-          return !mergedKeys[key]
-        })
-        // 合并本周云端优先结果 + 非本周旧订单
-        var finalOrders = remaining.concat(orders)
-        // 应用待删列表过滤（清除残留已删菜品）
-        if (pendingDeletions.length > 0) {
-          finalOrders = app.applyPendingDeletions(finalOrders, pendingDeletions)
-        }
-        wx.setStorageSync('orders', finalOrders)
-      }
-    } catch (err) {
-      console.error('[一二布布厨房] loadWeekOrders 异常:', err)
-      this.setData({ loading: false })
-    }
-  },
-
-  // 过滤待删菜品
-  _filterDeletedDishes: function(dishes, date, mealType, pendingDeletions) {
-    return dishes.filter(function(dish) {
-      for (var i = 0; i < pendingDeletions.length; i++) {
-        var pd = pendingDeletions[i]
-        if (pd.date === date && pd.mealType === mealType && pd.dishId === dish.dishId) {
-          return false
-        }
-      }
-      return true
+    const now = new Date()
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() || 7) + 1 + this.data.weekOffset * 7)
+    const dayNames = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+    const days = dayNames.map((dayName, i) => {
+      const date = new Date(monday)
+      date.setDate(date.getDate() + i)
+      const key = this.formatDate(date)
+      return { date: key, dayName, dayNum: date.getDate(), isToday: key === this.formatDate(now), breakfast: [], dinner: [], dayTotal: 0 }
     })
-  },
-
-  // 检测未读通知
-  checkNewNotifications: function() {
-    var that = this
-    if (!app.globalData.cloudReady || !app.globalData.db) return
-    var db = app.globalData.db
-    db.collection('notifications')
-      .where({ read: false })
-      .orderBy('createTime', 'desc')
-      .limit(20)
-      .get()
-      .then(function(res) {
-        var count = (res.data || []).length
-        if (count > 0) {
-          that.setData({ newNotificationCount: count })
-          // 显示最新一条通知
-          var latest = res.data[0]
-          wx.showToast({
-            title: latest.creatorName + ' 点了 ' + latest.dishNames,
-            icon: 'none',
-            duration: 3000
-          })
-        }
-      })
-      .catch(function() {})
-  },
-
-  // 标记所有通知为已读
-  markNotificationsRead: function() {
-    this.setData({ newNotificationCount: 0 })
-    if (!app.globalData.cloudReady || !app.globalData.db) return
-    var db = app.globalData.db
-    db.collection('notifications')
-      .where({ read: false })
-      .limit(50)
-      .get()
-      .then(function(res) {
-        var promises = []
-        ;(res.data || []).forEach(function(doc) {
-          promises.push(db.collection('notifications').doc(doc._id).update({ data: { read: true } }))
-        })
-        return Promise.all(promises)
-      })
-      .then(function() {
-        console.log('[一二布布厨房] 通知已标记为已读')
-      })
-      .catch(function() {})
+    const range = days[0].date.slice(5) + ' ~ ' + days[6].date.slice(5)
+    const offset = this.data.weekOffset
+    this.setData({ weekDays: days, weekLabel: offset === 0 ? '本周 (' + range + ')' : offset === -1 ? '上周 (' + range + ')' : range })
   },
 
   formatDate(date) {
-    var y = date.getFullYear()
-    var m = String(date.getMonth() + 1).padStart(2, '0')
-    var d = String(date.getDate()).padStart(2, '0')
-    return y + '-' + m + '-' + d
+    return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0')
   },
 
-  // 同步从本地 Storage 重建 weekDays（不查询云端，UI 立即刷新）
-  rebuildWeekFromLocal: function() {
-    var weekDays = this.data.weekDays
-    if (!weekDays || weekDays.length === 0) {
-      this.buildWeek()
-      weekDays = this.data.weekDays
+  async loadWeekOrders() {
+    if (!app.canEnterKitchen()) return
+    if (this.data.weekDays.length !== 7) this.buildWeek()
+    const seq = this._loadSeq = (this._loadSeq || 0) + 1
+    const days = this.data.weekDays
+    const start = days[0].date
+    const end = days[6].date
+    const account = app.getAccount()
+    const scope = account && account.pairId
+    const current = () => {
+      const latest = app.getAccount()
+      return this._loadSeq === seq && scope === (latest && latest.pairId) &&
+        (account && account.openId) === (latest && latest.openId)
     }
-    var startDate = weekDays[0].date
-    var endDate = weekDays[6].date
-
-    var localOrders = wx.getStorageSync('orders') || []
-    var orders = localOrders.filter(function(o) {
-      return o.date >= startDate && o.date <= endDate
-    })
-
-    // 重置每天的数据
-    for (var i = 0; i < weekDays.length; i++) {
-      weekDays[i].breakfast = []
-      weekDays[i].dinner = []
-      weekDays[i].dayTotal = 0
-    }
-
-    var weeklyTotal = 0
-    var pendingDeletions = this.data.pendingDeletions || []
-    for (var j = 0; j < orders.length; j++) {
-      var order = orders[j]
-      // 检查是否整单被删
-      var isDeleted = false
-      for (var pd = 0; pd < pendingDeletions.length; pd++) {
-        if (pendingDeletions[pd].date === order.date &&
-            pendingDeletions[pd].mealType === order.mealType &&
-            !pendingDeletions[pd].dishId) {
-          isDeleted = true
-          break
+    let allOrders = app.getStorageSync('orders') || []
+    let orders = allOrders.filter(o => inWeek(o, start, end))
+    this.setData({ loading: true })
+    try {
+      if (app.globalData.cloudReady && app.globalData.db) {
+        const db = app.globalData.db
+        try {
+          if (app.globalData.cloudSyncPromise) await app.globalData.cloudSyncPromise
+          if (!current()) return
+          const result = await db.collection('orders')
+            .where({ date: db.command.gte(start).and(db.command.lte(end)) })
+            .orderBy('date', 'asc').limit(100).get()
+          if (!Array.isArray(result.data)) throw new Error('无效的周报结果')
+          if (!current()) return
+          orders = result.data
+          // 重读缓存，保留查询期间别的页面写入的其他周；空云结果也清除本周缓存。
+          allOrders = app.getStorageSync('orders') || []
+          app.setStorageSync('orders', allOrders.filter(o => !inWeek(o, start, end)).concat(orders))
+        } catch (error) {
+          if (current() && !this._deleting) wx.showToast({ title: '同步失败，显示本机缓存', icon: 'none' })
         }
       }
-      if (isDeleted) continue
-      for (var k = 0; k < weekDays.length; k++) {
-        if (weekDays[k].date === order.date) {
-          if (order.mealType === 'breakfast') {
-            weekDays[k].breakfast = weekDays[k].breakfast.concat(order.dishes || [])
-          } else {
-            weekDays[k].dinner = weekDays[k].dinner.concat(order.dishes || [])
-          }
-          weekDays[k].dayTotal = app.toFixed1(weekDays[k].dayTotal + (order.totalPrice || 0))
-          weeklyTotal = app.toFixed1(weeklyTotal + (order.totalPrice || 0))
-          break
-        }
-      }
+      if (!current()) return
+      const next = days.map(day => Object.assign({}, day, { breakfast: [], dinner: [], dayTotal: 0 }))
+      const byDate = new Map(next.map(day => [day.date, day]))
+      orders.forEach((order, index) => {
+        const day = byDate.get(order.date)
+        if (!day || !meals.includes(order.mealType)) return
+        const orderId = presentOrderId(order, index)
+        ;(order.dishes || []).forEach((dish, line) => {
+          day[order.mealType].push(Object.assign({}, dish, { orderId, _key: orderId + ':' + line, _selected: false }))
+        })
+      })
+      next.forEach(day => { day.dayTotal = sumDishes(day.breakfast.concat(day.dinner)) })
+      const weeklyTotal = app.toFixed1(next.reduce((total, day) => total + day.dayTotal, 0))
+      this.setData({ weekDays: next, weeklyTotal, loading: false, editSelectedCount: 0 })
+      this.checkNewNotifications()
+    } finally {
+      if (current()) this.setData({ loading: false })
     }
-
-    // 过滤待删的单个菜品
-    for (var di = 0; di < weekDays.length; di++) {
-      weekDays[di].breakfast = this._filterDeletedDishes(weekDays[di].breakfast, weekDays[di].date, 'breakfast', pendingDeletions)
-      weekDays[di].dinner = this._filterDeletedDishes(weekDays[di].dinner, weekDays[di].date, 'dinner', pendingDeletions)
-    }
-
-    for (var di = 0; di < weekDays.length; di++) {
-      for (var bi = 0; bi < weekDays[di].breakfast.length; bi++) {
-        weekDays[di].breakfast[bi]._selected = false
-      }
-      for (var dni = 0; dni < weekDays[di].dinner.length; dni++) {
-        weekDays[di].dinner[dni]._selected = false
-      }
-    }
-
-    this.setData({
-      weekDays: weekDays,
-      weeklyTotal: weeklyTotal,
-      loading: false
-    })
   },
 
-  // 长按菜品 → 进入编辑模式（抖动 + 显示删除按钮）
-  onDishLongPress: function(e) {
-    if (this.data.editMode) return
+  async checkNewNotifications() {
+    if (!app.globalData.cloudReady || !app.globalData.db || this._readingNotices) return
+    const seq = this._noticeSeq = (this._noticeSeq || 0) + 1
+    const account = app.getAccount()
+    try {
+      const result = await app.globalData.db.collection('notifications')
+        .where({ read: false }).orderBy('createTime', 'desc').limit(20).get()
+      const latest = app.getAccount()
+      if (!latest || !account || account.pairId !== latest.pairId || seq !== this._noticeSeq) return
+      this.setData({ newNotificationCount: (result.data || []).length })
+    } catch (error) {
+      console.warn('通知刷新失败', error)
+    }
+  },
+
+  async markNotificationsRead() {
+    if (!app.canEnterKitchen() || !app.globalData.cloudReady || !app.globalData.db || this._readingNotices) return
+    this._readingNotices = true
+    this._noticeSeq = (this._noticeSeq || 0) + 1
+    const db = app.globalData.db
+    try {
+      const result = await db.collection('notifications').where({ read: false }).limit(50).get()
+      await Promise.all((result.data || []).map(doc => db.collection('notifications').doc(doc._id).update({ data: { read: true } })))
+    } catch (error) {
+      wx.showToast({ title: '未能清除通知，请重试', icon: 'none' })
+    } finally {
+      this._readingNotices = false
+      this.checkNewNotifications()
+    }
+  },
+
+  onDishLongPress() {
+    if (this.data.editMode || this._deleting) return
     this.setData({ editMode: true })
-    wx.vibrateShort({ type: 'medium' })
+    if (wx.vibrateShort) wx.vibrateShort({ type: 'medium' })
   },
 
-  // 编辑模式下点击菜品 → 切换选中状态
-  onSelectDish: function(e) {
-    if (!this.data.editMode) return
-    var dataset = e.currentTarget.dataset
-    var date = dataset.date
-    var meal = dataset.meal
-    var dishId = dataset.dishId
-
-    var weekDays = this.data.weekDays
-    var count = 0
-    for (var i = 0; i < weekDays.length; i++) {
-      if (weekDays[i].date === date) {
-        var dishes = meal === 'breakfast' ? weekDays[i].breakfast : weekDays[i].dinner
-        for (var j = 0; j < dishes.length; j++) {
-          if (dishes[j].dishId === dishId) {
-            dishes[j]._selected = !dishes[j]._selected
-          }
-          if (dishes[j]._selected) count++
-        }
-      } else {
-        for (var bj = 0; bj < weekDays[i].breakfast.length; bj++) {
-          if (weekDays[i].breakfast[bj]._selected) count++
-        }
-        for (var dj = 0; dj < weekDays[i].dinner.length; dj++) {
-          if (weekDays[i].dinner[dj]._selected) count++
-        }
-      }
-    }
-    this.setData({ weekDays: weekDays, editSelectedCount: count })
+  // 不带订单 ID 的旧页面只能对唯一匹配执行操作，避免误删伴侣的同名菜。
+  findDish(dataset) {
+    const day = this.data.weekDays.find(item => item.date === dataset.date)
+    if (!day || !meals.includes(dataset.meal)) return null
+    const hits = day[dataset.meal].filter(dish => dish.dishId === dataset.dishId &&
+      (!dataset.orderId || dish.orderId === dataset.orderId))
+    return hits.length === 1 ? hits[0] : null
   },
 
-  // 点击 × → 立即删除单个菜品
-  onDeleteDish: function(e) {
-    var dataset = e.currentTarget.dataset
-    var date = dataset.date
-    var meal = dataset.meal
-    var dishId = dataset.dishId
-    var dishName = dataset.dishName || ''
-
-    // 1. 立即从 weekDays 中移除该菜品（UI 即时更新，不影响其他菜品）
-    var weekDays = this.data.weekDays
-    for (var i = 0; i < weekDays.length; i++) {
-      if (weekDays[i].date === date) {
-        var dishes = meal === 'breakfast' ? weekDays[i].breakfast : weekDays[i].dinner
-        for (var j = dishes.length - 1; j >= 0; j--) {
-          if (dishes[j].dishId === dishId) {
-            dishes.splice(j, 1)
-            break
-          }
-        }
-        // 重算当日费用
-        var dayTotal = 0
-        for (var bi = 0; bi < weekDays[i].breakfast.length; bi++) dayTotal = app.toFixed1(dayTotal + (weekDays[i].breakfast[bi].price || 0))
-        for (var di = 0; di < weekDays[i].dinner.length; di++) dayTotal = app.toFixed1(dayTotal + (weekDays[i].dinner[di].price || 0))
-        weekDays[i].dayTotal = dayTotal
-        break
-      }
-    }
-    // 重算周总费用
-    var weeklyTotal = 0
-    for (var i = 0; i < weekDays.length; i++) weeklyTotal = app.toFixed1(weeklyTotal + weekDays[i].dayTotal)
-
-    this.setData({ weekDays: weekDays, weeklyTotal: weeklyTotal })
-    wx.showToast({ title: '已删除', icon: 'success' })
-
-    // 2. 从本地 Storage 删除该菜品（遍历所有匹配订单，不仅第一单）
-    var allOrders = wx.getStorageSync('orders') || []
-    var orderChanged = false
-    for (var i = 0; i < allOrders.length; i++) {
-      if (allOrders[i].date === date && allOrders[i].mealType === meal) {
-        var dishes = allOrders[i].dishes || []
-        for (var j = 0; j < dishes.length; j++) {
-          if (dishes[j].dishId === dishId) {
-            dishes.splice(j, 1)
-            if (dishes.length === 0) {
-              allOrders.splice(i, 1)
-              i--
-            } else {
-              allOrders[i].totalPrice = app.sumOrderTotal(dishes)
-            }
-            orderChanged = true
-            break
-          }
-        }
-      }
-    }
-    if (orderChanged) {
-      wx.setStorageSync('orders', allOrders)
-    }
-
-    // 3. 加入待删追踪 + 异步云端删除
-    this._addPendingDeletion(date, meal, dishId)
-    this.syncDeleteToCloud(date, meal, dishId)
-
-    // 4. 检查是否还有菜品，没有则自动退出编辑模式
-    var hasAny = false
-    for (var di = 0; di < weekDays.length && !hasAny; di++) {
-      if (weekDays[di].breakfast.length > 0 || weekDays[di].dinner.length > 0) hasAny = true
-    }
-    if (!hasAny) this.setData({ editMode: false, editSelectedCount: 0 })
+  onSelectDish(e) {
+    if (!this.data.editMode || this._deleting) return
+    const dish = this.findDish(e.currentTarget.dataset)
+    if (!dish) return
+    dish._selected = !dish._selected
+    const count = this.data.weekDays.reduce((total, day) => total + day.breakfast.concat(day.dinner).filter(item => item._selected).length, 0)
+    this.setData({ weekDays: this.data.weekDays, editSelectedCount: count })
   },
 
-  // 退出编辑模式
-  exitEditMode: function() {
-    var weekDays = this.data.weekDays
-    for (var i = 0; i < weekDays.length; i++) {
-      for (var j = 0; j < weekDays[i].breakfast.length; j++) {
-        weekDays[i].breakfast[j]._selected = false
-      }
-      for (var j = 0; j < weekDays[i].dinner.length; j++) {
-        weekDays[i].dinner[j]._selected = false
-      }
-    }
-    this.setData({ editMode: false, editSelectedCount: 0, weekDays: weekDays })
+  exitEditMode() {
+    this.data.weekDays.forEach(day => day.breakfast.concat(day.dinner).forEach(dish => { dish._selected = false }))
+    this.setData({ editMode: false, editSelectedCount: 0, weekDays: this.data.weekDays })
   },
 
-  // 批量删除选中菜品
-  batchDeleteSelected: function() {
-    var weekDays = this.data.weekDays
-    var selectedList = []
-    for (var i = 0; i < weekDays.length; i++) {
-      for (var j = 0; j < weekDays[i].breakfast.length; j++) {
-        if (weekDays[i].breakfast[j]._selected) {
-          selectedList.push({ date: weekDays[i].date, meal: 'breakfast', dishId: weekDays[i].breakfast[j].dishId })
-        }
-      }
-      for (var j = 0; j < weekDays[i].dinner.length; j++) {
-        if (weekDays[i].dinner[j]._selected) {
-          selectedList.push({ date: weekDays[i].date, meal: 'dinner', dishId: weekDays[i].dinner[j].dishId })
-        }
-      }
-    }
-    if (selectedList.length === 0) {
-      wx.showToast({ title: '请先选择菜品', icon: 'none' })
-      return
-    }
+  onDeleteDish(e) {
+    const dataset = e.currentTarget.dataset
+    const dish = this.findDish(dataset)
+    if (!dish) return
+    return this.deleteDishes([{ date: dataset.date, meal: dataset.meal, orderId: dish.orderId, dishId: dish.dishId }])
+  },
 
-    var that = this
+  batchDeleteSelected() {
+    const selected = []
+    this.data.weekDays.forEach(day => meals.forEach(meal => day[meal].forEach(dish => {
+      if (dish._selected) selected.push({ date: day.date, meal, orderId: dish.orderId, dishId: dish.dishId })
+    })))
+    if (!selected.length || this._deleting) return
     wx.showModal({
-      title: '批量删除',
-      content: '确定删除 ' + selectedList.length + ' 个菜品吗？',
-      confirmText: '删除',
-      confirmColor: '#c1292e',
-      success: function(res) {
-        if (!res.confirm) return
-
-        var allOrders = wx.getStorageSync('orders') || []
-        for (var s = 0; s < selectedList.length; s++) {
-          var sd = selectedList[s]
-          for (var i = 0; i < allOrders.length; i++) {
-            if (allOrders[i].date === sd.date && allOrders[i].mealType === sd.meal) {
-              var dishes = allOrders[i].dishes || []
-              var foundInOrder = false
-              for (var j = 0; j < dishes.length; j++) {
-                if (dishes[j].dishId === sd.dishId) {
-                  dishes.splice(j, 1)
-                  foundInOrder = true
-                  break
-                }
-              }
-              if (foundInOrder) {
-                allOrders[i].totalPrice = app.sumOrderTotal(dishes)
-                if (dishes.length === 0) allOrders[i]._removeFlag = true
-              }
-            }
-          }
-          that.syncDeleteToCloud(sd.date, sd.meal, sd.dishId)
-          that._addPendingDeletion(sd.date, sd.meal, sd.dishId)
-        }
-        allOrders = allOrders.filter(function(o) { return !o._removeFlag })
-        wx.setStorageSync('orders', allOrders)
-
-        wx.showToast({ title: '已删除 ' + selectedList.length + ' 项', icon: 'success' })
-        that.setData({ editMode: false, editSelectedCount: 0 })
-        // 直接重新加载（含云端），确保所有用户数据完整
-        that.loadWeekOrders()
-      }
+      title: '批量删除', content: '确定删除 ' + selected.length + ' 项吗？', confirmText: '删除',
+      success: result => { if (result.confirm) this.deleteDishes(selected) }
     })
   },
 
-  // 本地已删除，同步到云端（删除所有用户同日同餐的该菜品）
-  syncDeleteToCloud: function(date, meal, dishId) {
-    if (!app.globalData.cloudReady || !app.globalData.db) {
-      this._removePendingDeletion(date, meal, dishId)
-      return
-    }
-    var that = this
-    var db = app.globalData.db
-    db.collection('orders')
-      .where({ date: date, mealType: meal })
-      .limit(50)
-      .get()
-      .then(function(res) {
-        var cloudOrders = res.data || []
-        var promises = []
-        for (var i = 0; i < cloudOrders.length; i++) {
-          var order = cloudOrders[i]
-          var dishes = order.dishes || []
-          var found = false
-          for (var j = 0; j < dishes.length; j++) {
-            if (dishes[j].dishId === dishId) {
-              dishes.splice(j, 1)
-              found = true
-              break
-            }
-          }
-          if (found) {
-            if (dishes.length === 0) {
-              promises.push(db.collection('orders').doc(order._id).remove())
-            } else {
-              var newTotal = app.sumOrderTotal(dishes)
-              promises.push(db.collection('orders').doc(order._id).update({
-                data: { dishes: dishes, totalPrice: newTotal }
-              }))
-            }
+  async deleteDishes(selected) {
+    if (this._deleting || !app.canEnterKitchen()) return
+    this._deleting = true
+    this._loadSeq = (this._loadSeq || 0) + 1
+    const byOrder = new Map()
+    selected.forEach(item => {
+      if (!byOrder.has(item.orderId)) byOrder.set(item.orderId, new Set())
+      byOrder.get(item.orderId).add(item.dishId)
+    })
+    let failed = 0
+    try {
+      const db = app.globalData.cloudReady && app.globalData.db
+      if (db) {
+        // 串行处理同一订单；每单只提交一次，避免一次批删中互相覆盖。
+        for (const [id, ids] of byOrder.entries()) {
+          try {
+            await app.coupleAction('removeOrderDishes', { orderId: id, dishIds: Array.from(ids) })
+          } catch (error) {
+            failed++
           }
         }
-        if (promises.length > 0) {
-          Promise.all(promises).then(function() {
-            console.log('[一二布布厨房] 云端已同步删除')
-            that._removePendingDeletion(date, meal, dishId)
-          }).catch(function(err) {
-            console.warn('[一二布布厨房] 云端同步删除失败:', err)
-          })
-        } else {
-          that._removePendingDeletion(date, meal, dishId)
-        }
-      }).catch(function(err) {
-        console.warn('[一二布布厨房] 云端查询失败:', err)
-      })
-  },
-
-  // 加入待删追踪
-  _addPendingDeletion: function(date, meal, dishId) {
-    var list = this.data.pendingDeletions.slice()
-    // 去重
-    for (var i = 0; i < list.length; i++) {
-      if (list[i].date === date && list[i].mealType === meal && list[i].dishId === dishId) {
-        return
+        app.globalData.needRefreshOrders = true
+      } else {
+        const days = this.data.weekDays
+        const start = days[0].date
+        const end = days[6].date
+        let weekIndex = 0
+        const stored = app.getStorageSync('orders') || []
+        const updates = stored.reduce((items, order) => {
+          if (!inWeek(order, start, end)) { items.push(order); return items }
+          const ids = byOrder.get(presentOrderId(order, weekIndex++))
+          if (!ids) { items.push(order); return items }
+          const dishes = (order.dishes || []).filter(dish => !ids.has(dish.dishId))
+          if (dishes.length) items.push(Object.assign({}, order, { dishes, totalPrice: sumDishes(dishes) }))
+          return items
+        }, [])
+        app.setStorageSync('orders', updates)
       }
-    }
-    list.push({ date: date, mealType: meal, dishId: dishId })
-    this.setData({ pendingDeletions: list })
-    wx.setStorageSync('pendingDeletions', list)
-  },
-
-  // 从待删追踪移除
-  _removePendingDeletion: function(date, meal, dishId) {
-    var list = this.data.pendingDeletions.slice()
-    for (var i = list.length - 1; i >= 0; i--) {
-      if (list[i].date === date && list[i].mealType === meal && list[i].dishId === dishId) {
-        list.splice(i, 1)
-      }
-    }
-    this.setData({ pendingDeletions: list })
-    wx.setStorageSync('pendingDeletions', list)
-  },
-
-  // 纯云端删除（本地没有该订单）
-  deleteFromCloudOnly: function(date, meal, dishId, dishName) {
-    var that = this
-    if (!app.globalData.cloudReady || !app.globalData.db) {
+      this.exitEditMode()
+      await this.loadWeekOrders()
+      wx.showToast({ title: failed ? failed === byOrder.size ? '删除失败，请重试' : '部分未删除，请重试' : '已删除', icon: failed ? 'none' : 'success' })
+    } catch (error) {
       wx.showToast({ title: '删除失败，请重试', icon: 'none' })
-      return
+    } finally {
+      this._deleting = false
     }
-    var db = app.globalData.db
-    db.collection('orders')
-      .where({ date: date, mealType: meal })
-      .limit(50)
-      .get()
-      .then(function(res) {
-        var cloudOrders = res.data || []
-        var found = false
-        var promises = []
-        for (var i = 0; i < cloudOrders.length; i++) {
-          var order = cloudOrders[i]
-          var dishes = order.dishes || []
-          for (var j = 0; j < dishes.length; j++) {
-            if (dishes[j].dishId === dishId) {
-              dishes.splice(j, 1)
-              found = true
-              if (dishes.length === 0) {
-                promises.push(db.collection('orders').doc(order._id).remove())
-              } else {
-                var newTotal = app.sumOrderTotal(dishes)
-                promises.push(db.collection('orders').doc(order._id).update({
-                  data: { dishes: dishes, totalPrice: newTotal }
-                }))
-              }
-              break
-            }
-          }
-          if (found) break
-        }
-        if (found && promises.length > 0) {
-          Promise.all(promises).then(function() {
-            that._removePendingDeletion(date, meal, dishId)
-            wx.showToast({ title: '已删除', icon: 'success' })
-            that.loadWeekOrders()
-          }).catch(function(err) {
-            console.warn('[一二布布厨房] 云端删除失败:', err)
-            // 云端删除失败，保留 pendingDeletions 防止数据复活
-          })
-        } else if (found) {
-          // 找到了但不需要删除（菜品已为空）
-          that._removePendingDeletion(date, meal, dishId)
-          wx.showToast({ title: '已删除', icon: 'success' })
-        } else {
-          // 云端未找到，也从 pendingDeletions 移除
-          that._removePendingDeletion(date, meal, dishId)
-          wx.showToast({ title: '未找到该菜品', icon: 'none' })
-        }
-      }).catch(function(err) {
-        wx.showToast({ title: '删除失败', icon: 'none' })
-      })
   }
 })

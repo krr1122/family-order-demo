@@ -21,6 +21,7 @@ Page({
     description: '',
     ingredientsText: '',
     imageFileId: '',
+    displayImage: '',
     imageBase64: '',
     imageLocalPath: '',
     saving: false,
@@ -28,59 +29,50 @@ Page({
   },
 
   onLoad(options) {
+    if (!app.canEnterKitchen()) return
+    options = options || {}
     // 隐私协议：首次进入时弹出原生对话框
     if (!app.globalData.privacyAgreed) {
       this.showPrivacyModal()
     }
     if (options.id) {
-      this.setData({ isEdit: true, dishId: options.id })
+      this.setData({ isEdit: true, dishId: decodeURIComponent(options.id) })
       wx.setNavigationBarTitle({ title: '编辑菜品' })
-      this.loadDish(options.id)
+      this.loadDish(decodeURIComponent(options.id))
     } else {
       wx.setNavigationBarTitle({ title: '新增菜品' })
     }
   },
 
   async loadDish(id) {
-    // 优先尝试云数据库
+    var d = null
     try {
-      if (app.globalData.cloudReady && app.globalData.db) {
+      if (app.globalData.cloudReady) {
         var res = await app.globalData.db.collection('dishes').doc(id).get()
-        var dish = res.data
-        if (dish) {
-          this.setData({
-            name: dish.name || '',
-            cuisine: dish.cuisine || '',
-            price: dish.price ? String(dish.price) : '',
-            description: dish.description || '',
-            ingredientsText: (dish.ingredients || []).join('\n'),
-            imageBase64: dish.imageBase64 || '',
-            imageFileId: dish.imageFileId || ''
-          })
-          return
-        }
+        d = res.data
+      } else {
+        d = (app.getStorageSync('dishes') || []).find(function (row) { return row._id === id })
+      }
+      if (!d || d.isActive === false) throw new Error('菜品未找到')
+      var view = app.decorateDishes([d])[0]
+      this.setData({
+        name: d.name || '', cuisine: d.cuisine || app.guessCuisine(d.name),
+        price: d.price ? String(d.price) : '', description: d.description || '',
+        ingredientsText: (d.ingredients || []).join('\n'),
+        imageBase64: d.imageBase64 || '', imageFileId: d.imageFileId || '',
+        displayImage: view.displayImage
+      })
+      if (app.globalData.cloudReady && d.imageFileId) {
+        try {
+          var images = await app.dishImageUrls([d.imageFileId])
+          var image = (images.fileList || [])[0]
+          if (image && image.tempFileURL && !this.data.imageLocalPath) this.setData({ displayImage: image.tempFileURL })
+        } catch (e) {}
       }
     } catch (err) {
-      console.warn('[一二布布厨房] 云数据库不可用，已切换本地模式:', err.errMsg || err.message)
+      wx.showToast({ title: '无法加载菜品，请返回重试', icon: 'none' })
+      this.setData({ loadFailed: true })
     }
-
-    // 本地兜底：ensureLocalDishes 保证 Storage 一定有数据
-    var localDishes = app.ensureLocalDishes()
-    for (var i = 0; i < localDishes.length; i++) {
-      if (localDishes[i]._id === id) {
-        var d = localDishes[i]
-        this.setData({
-          name: d.name || '',
-          price: d.price ? String(d.price) : '',
-          description: d.description || '',
-          imageBase64: d.imageBase64 || '',
-          imageFileId: d.imageFileId || ''
-        })
-        return
-      }
-    }
-    // 如果还是找不到，可能是数据不一致，提示用户
-    wx.showToast({ title: '菜品未找到', icon: 'none' })
   },
 
   onNameInput(e) {
@@ -116,7 +108,7 @@ Page({
           wx.showToast({ title: '图片路径获取失败', icon: 'none' })
           return
         }
-        that.setData({ imageLocalPath: tempFilePath, imageFileId: '', imageBase64: '' })
+        that.setData({ imageLocalPath: tempFilePath, imageFileId: '', imageBase64: '', compressedPath: '' })
         // 立即压缩并转base64
         that.compressAndEncode(tempFilePath)
       },
@@ -161,7 +153,8 @@ Page({
                   encoding: 'base64',
                   success: function(fRes) {
                     var base64 = 'data:image/jpeg;base64,' + fRes.data
-                    that.setData({ imageBase64: base64, uploading: false })
+                    if (that.data.imageLocalPath !== filePath) return
+                    that.setData({ imageBase64: base64, compressedPath: r.tempFilePath, uploading: false })
                     console.log('[一二布布厨房] 图片压缩完成，大小约 ' + Math.round(base64.length / 1024) + 'KB')
                   },
                   fail: function() {
@@ -215,6 +208,7 @@ Page({
 
   // 保存菜品
   async saveDish() {
+    if (this.data.saving || this.data.uploading || this.data.loadFailed || !app.canEnterKitchen()) return
     var name = this.data.name
     if (!name || !name.trim()) {
       wx.showToast({ title: '请输入菜名', icon: 'none' })
@@ -227,7 +221,7 @@ Page({
     var imageFileIdForCheck = ''
     if (this.data.imageLocalPath) {
       wx.showLoading({ title: '上传图片...' })
-      imageFileIdForCheck = await this.uploadImageToCloud(this.data.imageLocalPath)
+      imageFileIdForCheck = await this.uploadImageToCloud(this.data.compressedPath || this.data.imageLocalPath)
       wx.hideLoading()
       // 纯本地模式（未配置云环境 ID）没有云存储，图片传不上去，
       // 但不该因此阻断整个保存 —— 只有在云端模式下上传失败才提示重试
@@ -249,9 +243,11 @@ Page({
     }
 
     // 3. 图片数据：使用压缩后的 base64
-    var imageBase64 = this.data.imageBase64 || ''
-    if (!imageBase64 && this.data.imageFileId) {
-      imageBase64 = this.data.imageFileId
+    var imageBase64 = app.globalData.cloudReady ? '' : (this.data.imageBase64 || '')
+    if (!app.globalData.cloudReady && this.data.imageLocalPath && !imageBase64) {
+      wx.showToast({ title: '图片读取失败，请重新选择', icon: 'none' })
+      this.setData({ saving: false })
+      return
     }
 
     var dishData = {
@@ -329,7 +325,7 @@ Page({
   async uploadImageToCloud(tempFilePath) {
     if (!tempFilePath || !app.globalData.cloudReady) return ''
     try {
-      var cloudPath = 'dishes/' + Date.now() + '_' + Math.random().toString(36).slice(2, 6) + '.jpg'
+      var cloudPath = 'bubu-dishes/' + app.getAccount().pairId + '/' + Date.now() + '_' + Math.random().toString(36).slice(2, 6) + '.jpg'
       var res = await wx.cloud.uploadFile({
         cloudPath: cloudPath,
         filePath: tempFilePath
@@ -368,15 +364,15 @@ Page({
         await app.globalData.db.collection('dishes').doc(dishData._id).set({ data: cloudData })
         console.log('[一二布布厨房] 云端新增成功: ' + dishData.name)
       } catch (err) {
-        console.warn('[一二布布厨房] 云数据库写入失败，仅保存本地:', err.errMsg || err.message)
+        throw err
       }
     }
 
     // 始终同步本地 Storage
     dishData.imageFileId = imageFileId || ''
-    var localDishes = wx.getStorageSync('dishes') || []
+    var localDishes = app.getStorageSync('dishes') || []
     localDishes.push(dishData)
-    app.saveDishes(localDishes)
+    if (!app.saveDishes(localDishes) && !app.globalData.cloudReady) throw new Error('本机存储不足')
   },
 
   // 更新菜品（imageFileId 已在 saveDish 中上传好）
@@ -385,7 +381,7 @@ Page({
     var now = new Date().toISOString()
 
     // 读取本地原始 createTime（保留不变）
-    var localDishes = wx.getStorageSync('dishes') || []
+    var localDishes = app.getStorageSync('dishes') || []
     var originalCreateTime = now
     for (var i = 0; i < localDishes.length; i++) {
       if (localDishes[i]._id === id) {
@@ -409,10 +405,12 @@ Page({
           createTime: originalCreateTime,
           updateTime: now
         }
-        await app.globalData.db.collection('dishes').doc(id).set({ data: cloudData })
+        delete cloudData.isActive
+        delete cloudData.createTime
+        await app.globalData.db.collection('dishes').doc(id).update({ data: cloudData })
         console.log('[一二布布厨房] 云端保存成功: ' + dishData.name)
       } catch (err) {
-        console.warn('[一二布布厨房] 云端保存失败，仅保存本地:', err.errMsg || err.message)
+        throw err
       }
     }
 
@@ -441,7 +439,7 @@ Page({
       localDishes.push(dishData)
     }
 
-    app.saveDishes(localDishes)
+    if (!app.saveDishes(localDishes) && !app.globalData.cloudReady) throw new Error('本机存储不足')
   },
 
   // 隐私协议：使用微信原生弹窗（系统级，永远在最顶层，不会被遮挡）

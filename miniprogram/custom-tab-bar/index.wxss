@@ -54,3 +54,8 @@
   border: 2rpx solid #fff;
   box-shadow: 0 0 6rpx rgba(229, 57, 53, 0.6);
 }
+
+/* 把桌面选中项的圆角高亮适配到手机底栏。 */
+.tab-bar { box-sizing: border-box; padding-left: 14rpx; padding-right: 14rpx; gap: 8rpx; }
+.tab-bar-item { border-radius: 18rpx; min-height: 84rpx; box-sizing: border-box; }
+.tab-bar-item.active { background: #f2ece5; }

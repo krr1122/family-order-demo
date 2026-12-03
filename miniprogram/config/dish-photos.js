@@ -1,0 +1,25 @@
+// 本地默认菜图：只在菜品没有自定义图片时使用。
+module.exports = {
+  '饺子': '/images/dishes/dumplings.jpg',
+  '咖喱鸡肉饭': '/images/dishes/chicken-curry-rice.jpg',
+  '酸奶': '/images/dishes/plain-yogurt.jpg',
+  '回锅肉': '/images/dishes/twice-cooked-pork.jpg',
+  '营养炖鸡': '/images/dishes/chicken-date-soup.jpg',
+  '青椒肉丝': '/images/dishes/green-pepper-pork.jpg',
+  '猪肚炖鸡': '/images/dishes/tripe-chicken-soup.jpg',
+  '鹌鹑蛋红烧肉': '/images/dishes/braised-pork-quail-egg.jpg',
+  '糖醋排骨': '/images/dishes/sweet-sour-ribs.jpg',
+  '营养炖排骨': '/images/dishes/radish-rib-soup.jpg',
+  '糖醋里脊': '/images/dishes/sweet-sour-tenderloin.jpg',
+  '土豆炖牛肉': '/images/dishes/potato-beef-stew.jpg',
+  '肉末茄子': '/images/dishes/minced-pork-eggplant.jpg',
+  '虾仁蒸蛋': '/images/dishes/shrimp-egg-custard.jpg',
+  '可乐鸡翅': '/images/dishes/cola-wings.jpg',
+  '番茄牛腩': '/images/dishes/tomato-beef-brisket.jpg',
+  '香菇滑鸡': '/images/dishes/shiitake-chicken.jpg',
+  '红烧猪蹄': '/images/dishes/braised-pork-trotters.jpg',
+  '番茄炒蛋': '/images/dishes/tomato-eggs.jpg',
+  '番茄滑肉': '/images/dishes/tomato-pork-soup.jpg',
+  '肉末蒸蛋': '/images/dishes/minced-pork-egg-custard.jpg',
+  '凉拌牛肉': '/images/dishes/chilled-beef.jpg'
+}

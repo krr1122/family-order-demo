@@ -35,14 +35,14 @@
         <view wx:if="{{item.breakfast.length > 0}}" class="meal-section">
           <view class="meal-tag breakfast-tag">🍚 午餐</view>
           <view class="dish-tags">
-            <view wx:for="{{item.breakfast}}" wx:for-item="dish" wx:key="dishId" 
+            <view wx:for="{{item.breakfast}}" wx:for-item="dish" wx:key="_key" 
               class="dish-item {{editMode ? 'shake' : ''}} {{dish._selected ? 'selected' : ''}}"
               catchtap="{{editMode ? 'onSelectDish' : ''}}"
               bindlongpress="onDishLongPress"
-              data-date="{{item.date}}" data-meal="breakfast" data-dish-id="{{dish.dishId}}" data-dish-name="{{dish.name}}">
+              data-date="{{item.date}}" data-meal="breakfast" data-dish-id="{{dish.dishId}}" data-order-id="{{dish.orderId}}" data-dish-name="{{dish.name}}">
               <text class="dish-name">{{dish.name}}<text wx:if="{{dish.price > 0}}" class="dish-price-small"> ¥{{dish.price}}</text></text>
               <view wx:if="{{editMode}}" class="dish-delete" catchtap="onDeleteDish"
-                data-date="{{item.date}}" data-meal="breakfast" data-dish-id="{{dish.dishId}}" data-dish-name="{{dish.name}}">✕</view>
+                data-date="{{item.date}}" data-meal="breakfast" data-dish-id="{{dish.dishId}}" data-order-id="{{dish.orderId}}" data-dish-name="{{dish.name}}">✕</view>
             </view>
           </view>
         </view>
@@ -50,14 +50,14 @@
         <view wx:if="{{item.dinner.length > 0}}" class="meal-section">
           <view class="meal-tag dinner-tag">🌙 晚餐</view>
           <view class="dish-tags">
-            <view wx:for="{{item.dinner}}" wx:for-item="dish" wx:key="dishId" 
+            <view wx:for="{{item.dinner}}" wx:for-item="dish" wx:key="_key" 
               class="dish-item {{editMode ? 'shake' : ''}} {{dish._selected ? 'selected' : ''}}"
               catchtap="{{editMode ? 'onSelectDish' : ''}}"
               bindlongpress="onDishLongPress"
-              data-date="{{item.date}}" data-meal="dinner" data-dish-id="{{dish.dishId}}" data-dish-name="{{dish.name}}">
+              data-date="{{item.date}}" data-meal="dinner" data-dish-id="{{dish.dishId}}" data-order-id="{{dish.orderId}}" data-dish-name="{{dish.name}}">
               <text class="dish-name">{{dish.name}}<text wx:if="{{dish.price > 0}}" class="dish-price-small"> ¥{{dish.price}}</text></text>
               <view wx:if="{{editMode}}" class="dish-delete" catchtap="onDeleteDish"
-                data-date="{{item.date}}" data-meal="dinner" data-dish-id="{{dish.dishId}}" data-dish-name="{{dish.name}}">✕</view>
+                data-date="{{item.date}}" data-meal="dinner" data-dish-id="{{dish.dishId}}" data-order-id="{{dish.orderId}}" data-dish-name="{{dish.name}}">✕</view>
             </view>
           </view>
         </view>

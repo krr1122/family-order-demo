@@ -1,0 +1,36 @@
+<view wx:if="{{ingredientsOpen}}" class="assistant-overlay" bindtap="closeIngredients">
+  <view class="assistant-modal ingredients-modal" role="dialog" aria-label="将缺少的食材加入购物清单" catchtap="keepModal">
+    <view class="assistant-panel-top">
+      <view class="assistant-panel-title">缺啥就买啥</view>
+      <text class="assistant-pill">两人共享</text>
+    </view>
+    <view class="assistant-help">{{ingredientsPreviewed ? '勾掉家里已有的食材，只把剩下的加入采购清单。' : '选今晚要做的菜，布布会整理菜单里已记录的食材。'}}</view>
+    <scroll-view wx:if="{{!ingredientsPreviewed && ingredientsChoices.length}}" class="ingredients-scroll" scroll-y="true">
+      <button wx:for="{{ingredientsChoices}}" wx:key="id" class="ingredient-row {{item.selected ? 'ingredient-selected' : ''}}" data-id="{{item.id}}" bindtap="toggleIngredientDish" disabled="{{ingredientsBusy}}" aria-pressed="{{item.selected}}">
+        <text class="ingredient-check">{{item.selected ? '✓' : '＋'}}</text><text class="ingredient-name">{{item.name}}</text>
+      </button>
+    </scroll-view>
+    <block wx:if="{{ingredientsPreviewed}}">
+      <scroll-view wx:if="{{ingredientRows.length}}" class="ingredients-scroll" scroll-y="true">
+        <button wx:for="{{ingredientRows}}" wx:key="name" class="ingredient-row {{item.have ? 'ingredient-selected' : ''}}" data-index="{{index}}" bindtap="toggleIngredientHave" disabled="{{ingredientsBusy || ingredientsNotice}}" aria-pressed="{{item.have}}">
+          <text class="ingredient-check">{{item.have ? '✓' : '○'}}</text>
+          <view class="ingredient-copy"><view class="ingredient-name">{{item.name}}</view><view wx:if="{{item.detail}}" class="ingredient-detail">{{item.detail}}</view></view>
+          <text class="ingredient-state">{{item.have ? '家里已有' : '待采购'}}</text>
+        </button>
+      </scroll-view>
+      <view wx:if="{{ingredientsUnknown.length}}" class="ingredients-unknown">
+        <view class="ingredients-unknown-title">待补充食材，不会自动猜</view>
+        <text wx:for="{{ingredientsUnknown}}" wx:key="index" class="ingredients-unknown-item">{{item}}</text>
+      </view>
+      <view wx:if="{{!ingredientRows.length}}" class="assistant-help">这组菜暂无可加入的食材。</view>
+    </block>
+    <view wx:if="{{ingredientsError}}" class="assistant-error" role="alert">{{ingredientsError}}</view>
+    <view wx:if="{{ingredientsNotice}}" class="ingredients-success" role="status">{{ingredientsNotice}}</view>
+    <view class="proposal-actions">
+      <button class="assistant-secondary" bindtap="closeIngredients" disabled="{{ingredientsBusy}}">{{ingredientsNotice ? '完成' : '返回'}}</button>
+      <button wx:if="{{ingredientsNotice}}" class="assistant-primary" bindtap="goIngredientShopping">看采购清单</button>
+      <button wx:elif="{{ingredientsPreviewed}}" class="assistant-primary" bindtap="addMissingIngredients" loading="{{ingredientsBusy === 'add'}}" disabled="{{ingredientsBusy || !ingredientRows.length}}">{{ingredientWanted ? '加入清单 · ' + ingredientWanted + ' 项' : '保存家里已有'}}</button>
+      <button wx:else class="assistant-primary" bindtap="previewIngredients" loading="{{ingredientsBusy}}" disabled="{{ingredientsBusy || !ingredientsDishIds.length}}">整理食材</button>
+    </view>
+  </view>
+</view>

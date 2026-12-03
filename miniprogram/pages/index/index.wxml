@@ -1,25 +1,16 @@
-<!-- 【本文件说明】
-     菜单页：顶部标题 + 搜索 + 左侧菜系栏 + 右侧菜品网格 + 「加入点单」弹窗。
-【1.4.0 变更】
-① 顶部改成自定义导航栏：custom-nav 放布布脸的【上半】（head-nav-menu.png），
-   下面的 .header 放【下半】（head-bar-menu.png），两块高度加起来正好是一整张脸；
-② 价格由「>0 才显示、否则写未定价」改成直接显示 ¥{{price}}（全为 0 元）。
-弹窗里「午餐/晚餐」和「取消/确认」之间加了留白 + 分隔线（见 index.wxss 的 .meal-picker）。
--->
+<!-- 菜单公用顶部：整幅火锅插画，底部叠加标题、返回按钮。 -->
 <view class="page-container">
-  <!-- 自定义导航栏：卡通脸的上半 -->
-  <view class="custom-nav" style="height:{{navBarHeight}}px">
-    <image class="nav-img" src="/images/head-nav-menu.png" mode="scaleToFill" />
-  </view>
-
-  <!-- 顶部标题：卡通脸的下半 -->
-  <view class="header">
-    <image class="head-img" src="/images/head-bar-menu.png" mode="scaleToFill" />
-    <view class="header-main">
-      <view class="header-title">一二布布厨房</view>
-      <view class="header-sub">家庭菜单</view>
+  <view class="menu-banner" style="padding-top:{{navBarHeight}}px">
+    <image class="menu-banner-art" src="/images/head-bar-menu.png" mode="aspectFill"
+      aria-label="一二和布布一起吃火锅" />
+    <view class="menu-banner-shade" aria-hidden="true"></view>
+    <view class="header">
+      <view class="header-main">
+        <view class="header-title">一二布布厨房</view>
+        <view class="header-sub">家庭菜单</view>
+      </view>
+      <view class="header-switch" bindtap="switchRole">返回首页</view>
     </view>
-    <view class="header-switch" bindtap="switchRole">换个角色</view>
   </view>
 
   <!-- 搜索框 -->
@@ -31,13 +22,11 @@
     </view>
   </view>
 
-  <!-- 引导语（原来这里是午餐/晚餐切换） -->
-  <view class="ask-bar">🥄 今天想次啥？</view>
-
   <!-- 主体：左侧菜系 + 右侧菜品 -->
   <view class="main">
     <!-- 左侧菜系分类 -->
     <view class="cuisine-bar">
+      <text class="cuisine-label">菜品分类</text>
       <view wx:for="{{cuisines}}" wx:key="key"
         class="cuisine-item {{currentCuisine === item.key ? 'active' : ''}}"
         data-key="{{item.key}}" bindtap="switchCuisine">{{item.name}}</view>
@@ -45,6 +34,10 @@
 
     <!-- 右侧内容 -->
     <view class="content-area">
+      <view class="menu-toolbar">
+        <view><text class="menu-location">厨房 / 菜单</text><view class="menu-view-title">{{searchKeyword ? '搜索结果' : currentCuisineName}}</view></view>
+        <text class="menu-count" wx:if="{{!loading}}">{{dishes.length}} 道</text>
+      </view>
       <!-- 加载中 -->
       <view wx:if="{{loading}}" class="loading-wrap">
         <text class="loading-text">正在加载菜品...</text>
@@ -55,24 +48,32 @@
         <view class="grid-item" wx:for="{{dishes}}" wx:key="_id">
           <view class="dish-card">
             <image
-              wx:if="{{item.imageBase64 || item.imageUrl || item.imageFileId}}"
+              wx:if="{{item.displayImage}}"
               class="dish-img"
-              src="{{item.imageBase64 || item.imageUrl || item.imageFileId}}"
-              mode="scaleToFill"
-              data-url="{{item.imageBase64 || item.imageUrl || item.imageFileId}}"
+              src="{{item.displayImage}}"
+              mode="aspectFill"
+              data-url="{{item.displayImage}}"
               bindtap="previewImage"
             />
             <view wx:else class="dish-img-placeholder">
               <text>🍲</text>
             </view>
             <view class="dish-info">
-              <view class="dish-name-row">
-                <view class="dish-name">{{item.name}}</view>
-                <view class="cart-btn" data-id="{{item._id}}" data-name="{{item.name}}" data-price="{{item.price}}" bindtap="addToOrder">
-                  <text class="cart-icon">🛒</text>
-                </view>
-              </view>
+              <view class="dish-name">{{item.name}}</view>
               <view class="dish-price">¥{{item.price}}</view>
+              <view class="dish-actions">
+                <button class="dish-action" catchtap="addToOrder" type="default"
+                  data-id="{{item._id}}" data-name="{{item.name}}" data-price="{{item.price}}"
+                  aria-label="把{{item.name}}加入点单" hover-class="dish-action-pressed">
+                  <image class="dish-action-icon" mode="aspectFit" src="/images/ui/cart.png" aria-hidden="true" />
+                </button>
+                <button wx:if="{{showFavorites}}" class="dish-action {{favoriteIds[item._id] ? 'dish-action-liked' : ''}}"
+                  data-id="{{item._id}}" catchtap="toggleFavorite" type="default" hover-class="dish-action-pressed"
+                  aria-label="{{favoriteIds[item._id] ? '取消喜欢' : '喜欢'}}{{item.name}}">
+                  <image class="dish-action-icon" mode="aspectFit"
+                    src="{{favoriteIds[item._id] ? '/images/ui/heart-selected.png' : '/images/ui/heart.png'}}" aria-hidden="true" />
+                </button>
+              </view>
             </view>
           </view>
         </view>
@@ -89,6 +90,12 @@
       </view>
     </view>
   </view>
+
+  <!-- 布布助手：在底栏上面、左侧分类栏下方，不覆盖菜品操作区。 -->
+  <button wx:if="{{!showDatePicker}}" class="menu-assistant" bindtap="openAssistant" aria-label="打开布布小助手">
+    <image class="menu-assistant-face" src="/images/bubu-chef.png" mode="aspectFit" aria-hidden="true" />
+    <text class="menu-assistant-label">问布布</text>
+  </button>
 
   <!-- 日期选择弹窗 -->
   <view wx:if="{{showDatePicker}}" class="date-overlay" bindtap="cancelDatePicker">

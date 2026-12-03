@@ -1,5 +1,6 @@
 {
   "navigationStyle": "custom",
   "usingComponents": {},
-  "navigationBarTitleText": "今日点单"
+  "navigationBarTitleText": "今日点单",
+  "enablePullDownRefresh": true
 }

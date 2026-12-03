@@ -1,0 +1,27 @@
+<view wx:if="{{sharedMenuOpen}}" class="sm-panel" aria-label="双人菜单">
+  <view class="sm-head">
+    <view>
+      <view class="sm-title">今晚的双人菜单</view>
+      <view class="sm-caption">{{sharedMenuDate}} · 晚餐</view>
+    </view>
+    <button class="sm-link" bindtap="closeSharedMenu">收起</button>
+  </view>
+  <view wx:if="{{sharedMenuError}}" class="sm-status">{{sharedMenuError}}</view>
+  <view wx:if="{{sharedMenuBusy === 'get'}}" class="sm-status">正在搭配晚餐…</view>
+  <view wx:elif="{{!sharedMenuOptions.length && !sharedMenuError}}" class="sm-status">还没有适合推荐的在售菜品。补充菜单或评价后再来看看。</view>
+  <view class="sm-option" wx:for="{{sharedMenuOptions}}" wx:key="id">
+    <view class="sm-row">
+      <text class="sm-option-title">{{item.title}}</text>
+      <button class="sm-heart {{item.hearted ? 'sm-hearted' : ''}}" bindtap="toggleSharedMenuHeart" data-id="{{item.id}}"
+        disabled="{{!!sharedMenuBusy}}" aria-label="{{item.hearted ? '取消对这个搭配的爱心' : '给这个搭配点爱心'}}">{{item.hearted ? '♥' : '♡'}} {{item.heartCount}}</button>
+    </view>
+    <view class="sm-dish-name">{{item.dishNames}}</view>
+    <view class="sm-reason">{{item.reason}}</view>
+    <view wx:if="{{item.partnerHearted}}" class="sm-partner">搭档也给这个搭配点了爱心</view>
+    <view class="sm-actions">
+      <button class="sm-action" data-id="{{item.id}}" bindtap="addSharedMenuDraft" disabled="{{!!sharedMenuBusy}}">加到待确认晚餐</button>
+      <button class="sm-secondary" data-dishes="{{item.dishIds}}" bindtap="sharedMenuIngredients" disabled="{{!!sharedMenuBusy}}">看看食材与采购</button>
+    </view>
+  </view>
+  <button class="sm-link sm-refresh" bindtap="loadSharedMenu" disabled="{{!!sharedMenuBusy}}">刷新搭档爱心</button>
+</view>

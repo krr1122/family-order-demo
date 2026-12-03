@@ -1,0 +1,84 @@
+<view class="couple-page">
+  <view class="couple-hero">
+    <text class="couple-kicker">一二布布厨房 / 共享空间</text>
+    <view class="couple-title">情侣厨房</view>
+    <view class="couple-sub">共享菜单、点单和厨房动态。</view>
+  </view>
+
+  <view wx:if="{{error}}" class="couple-error" role="alert">{{error}}</view>
+
+  <view wx:if="{{!cloudConfigured}}" class="couple-section">
+    <view class="couple-heading">当前仅在本机体验</view>
+    <view class="couple-note">本机的菜单和点单不会发给其他人。启用微信云开发后，才能登录并绑定另一台手机。</view>
+  </view>
+
+  <view wx:elif="{{!account}}" class="couple-section">
+    <view class="couple-heading">先登录，再绑定</view>
+    <view class="couple-note">通过微信识别你的账号，无需填写手机号、昵称或头像。</view>
+    <button class="couple-button couple-primary" bindtap="login" loading="{{busy || refreshing}}" disabled="{{busy || refreshing}}">微信登录</button>
+  </view>
+
+  <block wx:elif="{{!account.paired}}">
+    <view class="couple-section">
+      <view class="couple-heading">生成邀请码</view>
+      <view class="couple-note">把邀请码发给搭档，双方绑定后一起使用这间厨房。生成新的邀请码后，旧码会失效。</view>
+      <button class="couple-button couple-primary" bindtap="createInvite" loading="{{busy}}" disabled="{{busy}}">{{inviteCode ? '生成新邀请码' : '生成邀请码'}}</button>
+      <view wx:if="{{inviteCode}}" class="couple-invite">
+        <text selectable="true" class="couple-code">{{inviteCode}}</text>
+        <view wx:if="{{inviteValid && inviteExpiry}}" class="couple-note">{{inviteExpiry}} 到期</view>
+        <view wx:if="{{!inviteValid}}" class="couple-note">邀请码已过期，请生成新的。</view>
+        <button wx:if="{{inviteValid}}" class="couple-button couple-secondary" bindtap="copyInvite">复制邀请码</button>
+      </view>
+    </view>
+
+    <view class="couple-section">
+      <view class="couple-heading">已有邀请码？</view>
+      <view class="couple-note">请确认邀请码来自你的搭档。绑定后，双方才能看到共享厨房的操作。</view>
+      <input class="couple-input" placeholder="粘贴或输入邀请码" value="{{code}}" bindinput="inputCode" maxlength="100" confirm-type="done" bindconfirm="joinInvite" disabled="{{busy}}" />
+      <button class="couple-button couple-secondary" bindtap="joinInvite" disabled="{{busy || !code}}">接受邀请并绑定</button>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view class="couple-section">
+      <view class="couple-heading">你们已经绑定</view>
+      <view class="couple-badge-row">
+        <text class="couple-badge">我：{{account.displayName}}</text>
+        <text class="couple-badge">搭档：{{account.partnerDisplayName}}</text>
+      </view>
+      <button class="couple-button couple-primary" bindtap="goHome">回首页安排今天做饭</button>
+    </view>
+
+    <view class="couple-section">
+      <view class="couple-section-top">
+        <view class="couple-heading">厨房动态</view>
+        <button class="couple-refresh" bindtap="refresh" loading="{{refreshing}}" disabled="{{busy || refreshing}}">刷新</button>
+      </view>
+      <view class="couple-note">双方都可以在这里查看近期操作。</view>
+      <view wx:if="{{items.length}}" class="couple-feed">
+        <view class="couple-feed-row" wx:for="{{items}}" wx:key="key">
+          <view class="feed-dot"></view>
+          <view class="feed-body">
+          <view class="couple-feed-header">
+            <text class="couple-feed-role">{{item.actor}}</text>
+            <text class="couple-feed-time">{{item.time}}</text>
+          </view>
+          <view class="couple-feed-summary">{{item.summary}}</view>
+          </view>
+        </view>
+      </view>
+      <view wx:elif="{{activityLoaded}}" class="couple-empty">还没有新的厨房动态。</view>
+      <view wx:else class="couple-empty">等待加载厨房动态…</view>
+    </view>
+  </block>
+  <view wx:if="{{account}}" class="couple-section">
+    <view class="couple-heading">我的厨房名字</view>
+    <view class="couple-note">搭档会在做饭安排和厨房动态里看到这个名字。</view>
+    <block wx:if="{{editingName}}">
+      <input class="couple-input" placeholder="怎么称呼你？" value="{{displayNameInput}}" bindinput="inputDisplayName" maxlength="40" confirm-type="done" bindconfirm="saveDisplayName" disabled="{{busy}}" />
+      <button class="couple-button couple-primary" bindtap="saveDisplayName" disabled="{{busy || !displayNameInput}}">保存名字</button>
+      <button class="couple-button couple-secondary" bindtap="cancelDisplayName" disabled="{{busy}}">取消</button>
+    </block>
+    <button wx:else class="couple-button couple-secondary" bindtap="editDisplayName">{{account.displayName ? '修改名字：' + account.displayName  : '设置我的厨房名字'}}</button>
+  </view>
+</view>

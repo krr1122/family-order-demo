@@ -9,7 +9,7 @@
       <view class="image-upload" bindtap="chooseImage">
         <image wx:if="{{imageLocalPath}}" class="preview-img" src="{{imageLocalPath}}" mode="aspectFill" />
         <image wx:elif="{{imageBase64}}" class="preview-img" src="{{imageBase64}}" mode="aspectFill" />
-        <image wx:elif="{{imageFileId}}" class="preview-img" src="{{imageFileId}}" mode="aspectFill" />
+        <image wx:elif="{{displayImage}}" class="preview-img" src="{{displayImage}}" mode="aspectFill" />
         <view wx:else class="upload-placeholder">
           <text class="upload-icon">📷</text>
           <text class="upload-text">点击上传图片</text>

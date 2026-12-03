@@ -1,113 +1,188 @@
-// 【本文件说明】
-// // 全局逻辑中枢。四件事：①初始化云开发（CLOUD_ENV_ID 在第 5 行，留空=纯本地模式）；
-// ②本地优先的数据层：先读 wx.Storage 立刻渲染，再与云端合并（mergeDishes / mergeOrders）；
-// ③菜系推断 guessCuisine()；④由菜名派生稳定 ID makeDishId()。
-// 【1.4.0 变更】默认菜单不再写 category；guessCuisine 的饮品规则去掉「可乐」、主食规则加上「咖喱」；
-// 同步到云端时补上 cuisine 字段。
-// 【1.4.1 变更】
-// ① 新增 sumOrderTotal()：原来「价格求和」散在 4 个文件共 10 处、其中 5 处漏了四舍五入，
-//    现在统一走这里（避免 12.300000000000001 这类浮点误差）；
-// ② 补传云端加 10 分钟时间窗口（REUPLOAD_WINDOW_MS）：原来「本地有、云端没有」就补传，
-//    导致云端删掉的菜被本地缓存推回来；
-// ③ 删掉死代码 getDishGroup / getIsCreator / resetAllOrders。
-// ==================== 项目配置 ====================
-// 云开发环境 ID：微信开发者工具 → 云开发 → 设置 里查看，形如 kitchen-1a2b3c4d5e6f
-// 留空  → 纯本地模式：数据只存这台手机，两台设备不互通（本地开发/预览用这个）
-// 填上  → 云端同步模式：两台设备共享菜单与点单记录（正式使用填这个）
-// ==================== 项目配置 ====================
-// 云开发环境 ID：微信开发者工具 → 云开发 → 设置 里查看，形如 kitchen-1a2b3c4d5e6f
-// 留空  → 纯本地模式：数据只存这台手机，两台设备不互通（本地开发/预览用这个）
-// 填上  → 云端同步模式：两台设备共享菜单与点单记录（正式使用填这个）
-// 【1.4.2 变更】mergeOrders 从「本地优先」改成「云端优先」—— 原来它和 weekly.js 各写一套，
-// 同一份订单在点单页和周报页会算出不同结果。本地删除靠 applyPendingDeletions 兜住，不会复活。
-const CLOUD_ENV_ID = 'cloud1-d7gotwyzy3996a61e'
-
-// 家庭菜单：改 miniprogram/config/menu.js 就能换菜单，不用动这个文件
+// 云模式只通过 coupleHub 访问按伴侣隔离的数据；空环境 ID 开启独立的本机演示。
+const CLOUD_ENV_ID = ''
 const MENU = require('./config/menu.js')
-
+const dishPhotos = require('./config/dish-photos.js')
+const kitchenDb = require('./services/kitchen-db.js')
+const scopedKeys = ['dishes', 'orders', 'pendingDeletions', 'shoppingPicked']
 
 App({
   onLaunch: function () {
+    this._sessionVersion = 0
     this.globalData = {
+      account: null,
       db: null,
-      fileManager: null,
+      cloudConfigured: !!CLOUD_ENV_ID,
+      cloudInitialized: false,
       cloudReady: false,
-      cloudSynced: false,
       cloudSyncPromise: null,
-      openIdPromise: null,  // 存储 openid 获取的 promise
-      isCreator: false,
-      userOpenId: '',
-      needRefresh: false,  // 编辑保存后标记，让其他页面强制拉取云端
-      needRefreshOrders: false,  // 点单操作后标记，让其他页面强制拉取云端订单
+      privacyAgreed: !!wx.getStorageSync('privacyAgreed'),
+      needRefresh: false,
+      needRefreshOrders: false,
       defaultDishes: MENU
     }
-
-    // 隐私协议状态（必须在此处初始化：下面的云开发分支可能提前 return，
-    // 放在函数末尾会导致每次冷启动都重复弹窗）
-    this.globalData.privacyAgreed = wx.getStorageSync('privacyAgreed') || false
-
-    // 确保本地 Storage 有默认菜品数据
-    this.ensureLocalDishes()
-
-    // 未配置云环境 ID：使用纯本地模式（本地开发/预览，两台设备数据不互通）
     if (!CLOUD_ENV_ID) {
-      console.log('[一二布布厨房] 未配置云环境 ID，使用纯本地模式（数据仅存本机）')
+      this.ensureLocalDishes()
       return
     }
-
-    if (!wx.cloud) {
-      console.warn('[一二布布厨房] 当前基础库不支持云开发，将使用本地存储模式')
-      return
-    }
-
+    if (!wx.cloud) return
     try {
-      wx.cloud.init({
-        env: CLOUD_ENV_ID,
-        traceUser: true
-      })
-      this.globalData.db = wx.cloud.database()
-      this.globalData.fileManager = wx.cloud.getTempFileURL
-      this.globalData.cloudReady = true
-      console.log('[一二布布厨房] 云开发初始化成功')
-      
-      // 获取用户 openid 并判断是否为创建者
-      var that = this
-      this.globalData.openIdPromise = wx.cloud.callFunction({
-        name: 'getOpenId',
-      }).then(function(res) {
-        if (res.result && res.result.openId) {
-          var currentOpenId = res.result.openId
-          var creatorOpenId = wx.getStorageSync('creatorOpenId')
-          if (!creatorOpenId) {
-            // 首个用户，标记为创建者
-            wx.setStorageSync('creatorOpenId', currentOpenId)
-            that.globalData.isCreator = true
-            console.log('[一二布布厨房] 当前用户是创建者')
-          } else if (creatorOpenId === currentOpenId) {
-            // 是创建者
-            that.globalData.isCreator = true
-            console.log('[一二布布厨房] 当前用户是创建者')
-          } else {
-            // 普通成员
-            that.globalData.isCreator = false
-            console.log('[一二布布厨房] 当前用户是普通成员')
-          }
-          that.globalData.userOpenId = currentOpenId
-        }
-      }).catch(function(err) {
-        console.warn('[一二布布厨房] 获取 openid 失败:', err)
-      })
-      
-      // 异步同步云端数据，并提供 Promise 供页面等待
-      this.globalData.cloudSyncPromise = new Promise(function (resolve) {
-        that._resolveCloudSync = resolve
-      })
-      this.syncCloudOnLaunch()
-    } catch (e) {
-      console.warn('[一二布布厨房] 云开发初始化失败，将使用本地存储模式：', e.message)
-      this.globalData.cloudReady = false
+      wx.cloud.init({ env: CLOUD_ENV_ID, traceUser: true })
+      this.globalData.cloudInitialized = true
+    } catch (err) {
+      console.warn('云开发初始化失败', err.errMsg || err.message)
     }
+  },
 
+  getAccount: function () { return this.globalData.account },
+
+  // Only this Mini Program is signed out; WeChat and the couple binding remain unchanged.
+  clearSession: function () {
+    this._sessionVersion = (this._sessionVersion || 0) + 1
+    this._orderSnapshot = (this._orderSnapshot || 0) + 1
+    wx.removeStorageSync('coupleSignedInV2')
+    var that = this
+    if (this.getAccount()) scopedKeys.forEach(function (key) { that.removeStorageSync(key) })
+    this.globalData.account = null
+    this.globalData.db = null
+    this.globalData.cloudReady = false
+    this.globalData.cloudSyncPromise = null
+    this.globalData.needRefresh = false
+    this.globalData.needRefreshOrders = false
+  },
+
+  coupleAction: async function (action, payload) {
+    if (!this.globalData.privacyAgreed) throw new Error('请先阅读并同意隐私说明')
+    if (!this.globalData.cloudInitialized) throw new Error('微信云开发未就绪，请检查云环境设置')
+    var sessionVersion = this._sessionVersion
+    var res
+    try {
+      res = await wx.cloud.callFunction({
+        name: 'coupleHub',
+        data: Object.assign({}, payload || {}, { action: action })
+      })
+    } catch (err) {
+      throw new Error('云端连接失败，请稍后重试或检查 coupleHub 是否已部署')
+    }
+    if (this._sessionVersion !== sessionVersion) {
+      var staleSession = new Error('登录状态已改变，请重试')
+      staleSession.code = 'SESSION_CHANGED'
+      throw staleSession
+    }
+    var result = res && res.result
+    if (!result || !result.ok) {
+      var error = new Error((result && result.message) || '云端操作失败，请重试')
+      error.code = result && result.code
+      throw error
+    }
+    if (result.account) this.applyAccount(result.account)
+    return result
+  },
+
+  applyAccount: function (account) {
+    var previous = this.globalData.account
+    var changed = !previous || previous.pairId !== account.pairId ||
+      previous.openId !== account.openId || previous.paired !== account.paired
+    this.globalData.account = account
+    this.globalData.cloudReady = !!(account.paired && account.pairId)
+    if (!this.globalData.cloudReady) this.globalData.db = null
+    else if (changed || !this.globalData.db) this.globalData.db = kitchenDb(this.coupleAction.bind(this))
+    if (changed) {
+      this.globalData.cloudSyncPromise = null
+      if (this.globalData.cloudReady) {
+        var that = this
+        var scope = this._sessionVersion
+        this.globalData.cloudSyncPromise = this.syncSharedKitchen().catch(function (err) {
+          if (that._sessionVersion !== scope) return
+          console.warn('共享厨房初始化失败', err.message)
+          that.globalData.needRefresh = true
+        })
+      }
+    }
+  },
+
+  canEnterKitchen: function () {
+    if (!this.globalData.cloudConfigured || this.globalData.cloudReady) return true
+    if (!this._redirecting) {
+      this._redirecting = true
+      var that = this
+      wx.reLaunch({ url: '/pages/home/home', complete: function () { that._redirecting = false } })
+    }
+    return false
+  },
+
+  storageKey: function (key) {
+    if (scopedKeys.indexOf(key) === -1 || !this.globalData.cloudConfigured) return key
+    var account = this.globalData.account
+    if (!account || !account.paired || !account.pairId || !account.openId) return ''
+    return 'kitchen:' + account.pairId + ':' + account.openId + ':' + key
+  },
+
+  getStorageSync: function (key) {
+    var scoped = this.storageKey(key)
+    return scoped ? wx.getStorageSync(scoped) : undefined
+  },
+
+  setStorageSync: function (key, value) {
+    var scoped = this.storageKey(key)
+    if (scoped) wx.setStorageSync(scoped, value)
+  },
+
+  removeStorageSync: function (key) {
+    var scoped = this.storageKey(key)
+    if (scoped) wx.removeStorageSync(scoped)
+  },
+
+  syncSharedKitchen: async function () {
+    var account = this.getAccount()
+    var db = this.globalData.db
+    if (!db || !account || !account.paired) return
+    await this.coupleAction('seedDishes', { dishes: this.buildDefaultDishes() })
+    if (this.globalData.db !== db) return
+    var data = await Promise.all([this.fetchAllCloudDishes(db), this.fetchAllCloudOrders(db)])
+    var current = this.getAccount()
+    if (!current || current.openId !== account.openId || current.pairId !== account.pairId) return
+    this.saveDishes(data[0])
+    this.setStorageSync('orders', data[1])
+  },
+
+  refreshOrders: async function () {
+    if (!this.globalData.cloudReady) return this.getStorageSync('orders') || []
+    await this.globalData.cloudSyncPromise
+    var serial = (this._orderSnapshot || 0) + 1
+    this._orderSnapshot = serial
+    var scope = this.storageKey('orders')
+    if (!scope || !this.globalData.db) return []
+    var orders = await this.fetchAllCloudOrders(this.globalData.db)
+    if (this._orderSnapshot === serial && this.storageKey('orders') === scope) {
+      this.setStorageSync('orders', orders)
+    }
+    return this.getStorageSync('orders') || []
+  },
+
+  cacheOrderResult: function (result, orderId) {
+    this._orderSnapshot = (this._orderSnapshot || 0) + 1
+    var order = result.data
+    var id = order ? order._id : orderId
+    if (!id) return
+    var orders = (this.getStorageSync('orders') || []).filter(function (row) { return row._id !== id })
+    if (order) orders.push(order)
+    this.setStorageSync('orders', orders)
+  },
+
+  decorateDishes: function (dishes) {
+    return (dishes || []).map(function (dish) {
+      var fallback = Object.prototype.hasOwnProperty.call(dishPhotos, dish.name) ? dishPhotos[dish.name] : ''
+      var isCloud = function (src) { return typeof src === 'string' && src.indexOf('cloud://') === 0 }
+      return Object.assign({}, dish, {
+        fallbackImage: fallback,
+        displayImage: (!isCloud(dish.imageBase64) && dish.imageBase64) || dish.imageUrl ||
+          (!isCloud(dish.imageFileId) && dish.imageFileId) || fallback
+      })
+    })
+  },
+
+  dishImageUrls: function (ids) {
+    return this.coupleAction('dishImageUrls', { fileIds: ids })
   },
 
   // 用户同意隐私协议（由页面按钮触发）
@@ -140,11 +215,17 @@ App({
 
   // 保存菜品到 Storage（自动去除 imageBase64 防止超出 10MB 限制）
   saveDishes: function (dishes) {
+    var cloudReady = this.globalData.cloudReady
     var stripped = dishes.map(function (d) {
-      return Object.assign({}, d, { imageBase64: '' })
+      var copy = Object.assign({}, d)
+      delete copy.fallbackImage
+      delete copy.displayImage
+      if (copy.imageFileId && copy.imageFileId.indexOf('cloud://') === 0) delete copy.imageUrl
+      if (cloudReady && copy.imageFileId) copy.imageBase64 = ''
+      return copy
     })
     try {
-      wx.setStorageSync('dishes', stripped)
+      this.setStorageSync('dishes', stripped)
       return true
     } catch (e) {
       console.warn('[一二布布厨房] 保存菜品到Storage失败:', e.errMsg || e.message)
@@ -154,8 +235,8 @@ App({
 
   // 确保本地 Storage 有菜品数据（如果没有则初始化默认菜品）
   ensureLocalDishes: function () {
-    var existing = wx.getStorageSync('dishes')
-    if (existing && existing.length > 0) {
+    var existing = this.getStorageSync('dishes')
+    if (Array.isArray(existing)) {
       return existing
     }
     var dishes = this.buildDefaultDishes()
@@ -526,234 +607,8 @@ App({
     return sections
   },
 
-  globalData: {
-    db: null,
-    fileManager: null,
-    cloudReady: false,
-    defaultDishes: MENU
-  },
-
-  // 启动时同步：拉取云端 → 合并 → 补传本地独有菜品到云端
-  syncCloudOnLaunch: function () {
-    if (!this.globalData.cloudReady || !this.globalData.db) {
-      if (this._resolveCloudSync) this._resolveCloudSync()
-      return
-    }
-    var db = this.globalData.db
-    var that = this
-
-    that.fetchAllCloudDishes(db).then(function (cloudDishes) {
-      var localDishes = wx.getStorageSync('dishes') || []
-
-      // 云端数据直接使用（原作者遗留的「豌杂面」过滤 hack 已移除）
-      var filteredCloud = cloudDishes
-
-      if (filteredCloud.length > 0) {
-        // 云端有数据 → 双向合并
-        var merged = that.mergeDishes(localDishes, filteredCloud)
-
-        // ========== Layer2：同步本地删除状态到云端 ==========
-        // 如果本地有 isActive:false 但云端 isActive:true，云端也标记删除
-        var cloudMap = {}
-        cloudDishes.forEach(function (d) { if (d._id) cloudMap[d._id] = d })
-        var localMap = {}
-        localDishes.forEach(function (d) { if (d._id) localMap[d._id] = d })
-        var deleteSyncPromises = []
-        merged.forEach(function (d) {
-          var localD = localMap[d._id]
-          var cloudD = cloudMap[d._id]
-          if (localD && cloudD && localD.isActive === false && cloudD.isActive !== false) {
-            console.log('[一二布布厨房] 同步删除到云端: ' + d.name + '(_id=' + d._id + ')')
-            deleteSyncPromises.push(
-              db.collection('dishes').doc(d._id).update({
-                data: { isActive: false }
-              }).catch(function (err) {
-                console.warn('[一二布布厨房] 同步删除到云端失败:', d._id, err.errMsg || err.message)
-              })
-            )
-          }
-        })
-        if (deleteSyncPromises.length > 0) {
-          Promise.all(deleteSyncPromises).then(function () {
-            console.log('[一二布布厨房] 已同步 ' + deleteSyncPromises.length + ' 条本地删除到云端')
-          })
-        }
-
-        that.saveDishes(merged)
-        console.log('[一二布布厨房] 云端 ' + cloudDishes.length + ' 道（过滤后 ' + filteredCloud.length + ' 道）+ 本地合并后 ' + merged.length + ' 道')
-
-        // 补传本地独有菜品到云端（本地有但云端没有的）
-        //
-        // 【为什么要限制时间窗口】原来只要「本地有、云端没有」就补传，于是出现这个坑：
-        // 在云端删掉一道菜后，另一台设备（或本机）的本地缓存里还有它 -> 被判定为
-        // 「本地独有」-> 又推回云端，删了等于没删。今天（2026-09-14）就复现过：
-        // 云端清空重建 22 道后，馒头/包子/水果被本地缓存推了回来。
-        //
-        // 现在只补传「最近新建」的：真·离线新建的菜仍能同步上去，
-        // 而存在很久的老数据在云端消失，说明它确实是被删了，不该复活。
-        var REUPLOAD_WINDOW_MS = 10 * 60 * 1000   // 10 分钟
-        var cloudIdSet = {}
-        filteredCloud.forEach(function (d) { if (d._id) cloudIdSet[d._id] = true })
-        var nowMs = Date.now()
-        var toUpload = merged.filter(function (d) {
-          if (!d._id || cloudIdSet[d._id] || d.isActive === false) return false
-          var created = Date.parse(d.createTime || '')
-          if (isNaN(created)) return false          // 没有时间戳的，保守起见不补传
-          return (nowMs - created) < REUPLOAD_WINDOW_MS
-        })
-        var skipped = merged.filter(function (d) {
-          return d._id && !cloudIdSet[d._id] && d.isActive !== false
-        }).length - toUpload.length
-        if (skipped > 0) {
-          console.log('[一二布布厨房] ' + skipped + ' 道本地菜品在云端已不存在且不是新建的，按「已被删除」处理，不补传')
-        }
-        if (toUpload.length > 0) {
-          console.log('[一二布布厨房] 发现 ' + toUpload.length + ' 道本地独有菜品，补传云端')
-          var promises = toUpload.map(function (dish) {
-            return db.collection('dishes').doc(dish._id).set({
-              data: {
-                name: dish.name,
-                cuisine: dish.cuisine || that.guessCuisine(dish.name),
-                price: dish.price || 0,
-                imageBase64: dish.imageBase64 || '',
-                imageFileId: dish.imageFileId || '',
-                description: dish.description || '',
-                ingredients: dish.ingredients || [],
-                isActive: true,
-                createTime: dish.createTime || new Date().toISOString(),
-                updateTime: dish.updateTime || dish.createTime || new Date().toISOString()
-              }
-            }).catch(function (err) {
-              console.warn('[一二布布厨房] 补传失败: ' + dish.name, err.errMsg || err.message)
-            })
-          })
-          Promise.all(promises).then(function () {
-            console.log('[一二布布厨房] 补传完成')
-            that.globalData.cloudSynced = true
-            if (that._resolveCloudSync) that._resolveCloudSync()
-          })
-        } else {
-          that.globalData.cloudSynced = true
-          if (that._resolveCloudSync) that._resolveCloudSync()
-        }
-      } else if (cloudDishes.length === 0) {
-        // 云端真正无数据 → 上传全部本地菜品
-        console.log('[一二布布厨房] 云端无数据，上传本地 ' + localDishes.length + ' 道菜品')
-        var promises = []
-        localDishes.forEach(function (dish) {
-          if (dish.isActive === false) return
-          promises.push(db.collection('dishes').doc(dish._id).set({
-            data: {
-              name: dish.name,
-              cuisine: dish.cuisine || that.guessCuisine(dish.name),
-              price: dish.price || 0,
-              imageBase64: dish.imageBase64 || '',
-              imageFileId: dish.imageFileId || '',
-              description: dish.description || '',
-              ingredients: dish.ingredients || [],
-              isActive: true,
-              createTime: dish.createTime || new Date().toISOString(),
-              updateTime: dish.updateTime || dish.createTime || new Date().toISOString()
-            }
-          }))
-        })
-        Promise.all(promises).then(function () {
-          return that.fetchAllCloudDishes(db)
-        }).then(function (r) {
-          if (r && r.length > 0) {
-            var currentLocal = wx.getStorageSync('dishes') || []
-            var merged = that.mergeDishes(currentLocal, r)
-            that.saveDishes(merged)
-            console.log('[一二布布厨房] 上传完成，合并后共 ' + merged.length + ' 道菜品')
-          }
-          that.globalData.cloudSynced = true
-          if (that._resolveCloudSync) that._resolveCloudSync()
-        }).catch(function (err) {
-          console.warn('[一二布布厨房] 上传同步失败:', err.errMsg || err.message)
-          that.globalData.cloudSynced = true
-          if (that._resolveCloudSync) that._resolveCloudSync()
-        })
-      } else {
-        // 云端数据为空（本地记录的删除已同步到云端）
-        console.log('[一二布布厨房] 云端 ' + cloudDishes.length + ' 道均被过滤，无需合并')
-        that.globalData.cloudSynced = true
-        if (that._resolveCloudSync) that._resolveCloudSync()
-      }
-    }).catch(function (err) {
-      console.warn('[一二布布厨房] 云同步查询失败:', err.errMsg || err.message)
-      that.globalData.cloudSynced = true
-      if (that._resolveCloudSync) that._resolveCloudSync()
-    })
-    // ========== 启动时同步订单 ==========
-    that.syncOrdersOnLaunch()
-  },
-
-  // 启动时同步订单
-  syncOrdersOnLaunch: function () {
-    if (!this.globalData.cloudReady || !this.globalData.db) {
-      return
-    }
-    var that = this
-    var db = this.globalData.db
-    that.fetchAllCloudOrders(db).then(function (cloudOrders) {
-      if (!cloudOrders || cloudOrders.length === 0) return
-      var localOrders = wx.getStorageSync('orders') || []
-      var merged = that.mergeOrders(localOrders, cloudOrders)
-      // 应用待删列表过滤，避免云端未同步的已删菜品在启动时被恢复
-      var pendingDeletions = wx.getStorageSync('pendingDeletions') || []
-      if (pendingDeletions.length > 0) {
-        merged = that.applyPendingDeletions(merged, pendingDeletions)
-      }
-      wx.setStorageSync('orders', merged)
-      console.log('[一二布布厨房] 启动时同步订单: 云端 ' + cloudOrders.length + ' 条 + 本地 ' + localOrders.length + ' 条 = ' + merged.length + ' 条')
-    }).catch(function (err) {
-      console.warn('[一二布布厨房] 启动时订单同步失败:', err.errMsg || err.message)
-    })
-  },
-
-
   // 获取用户 openid
   getUserOpenId: function() {
-    return this.globalData.userOpenId
-  },
-
-  // 获取本地设备唯一标识（同步获取，不依赖云函数）
-  getDeviceId: function() {
-    var id = wx.getStorageSync('deviceUUID')
-    if (!id) {
-      id = 'device_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 8)
-      wx.setStorageSync('deviceUUID', id)
-    }
-    return id
-  },
-
-
-  // 发送点单通知（云端记录 + 本地提示）
-  sendOrderNotification: function(order) {
-    var totalPrice = this.sumOrderTotal(order.dishes)
-    var dishNames = (order.dishes || []).map(function(d) { return d.name }).join('、')
-    
-    console.log('[一二布布厨房] 📢 新点单: ' + (order.creatorName || '成员') + ' | ' + dishNames + ' | ¥' + totalPrice.toFixed(2))
-    
-    // 将通知写入云端共享文档，供开发者在周报页检测
-    if (this.globalData.cloudReady && this.globalData.db) {
-      var db = this.globalData.db
-      var notiData = {
-        type: 'order_confirmed',
-        creatorName: order.creatorName || '成员',
-        dishNames: dishNames,
-        totalPrice: totalPrice,
-        confirmedTime: order.confirmedTime,
-        date: order.date,
-        mealType: order.mealType,
-        read: false,
-        createTime: new Date().toISOString()
-      }
-      db.collection('notifications').add({ data: notiData }).then(function() {
-        console.log('[一二布布厨房] 通知已写入云端')
-      }).catch(function(err) {
-        console.warn('[一二布布厨房] 通知写入云端失败:', err.errMsg || err.message)
-      })
-    }
+    return (this.getAccount() || {}).openId || ''
   }
 })

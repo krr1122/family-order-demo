@@ -30,6 +30,12 @@ Component({
         text: "管理",
         icon: "⚙️",
         iconActive: "⚙️"
+      },
+      {
+        pagePath: "/pages/account/account",
+        text: "我的",
+        icon: "👤",
+        iconActive: "👤"
       }
     ]
   },
@@ -56,7 +62,7 @@ Component({
 
     // 有「今天或以后 + 还没被做饭的人确认」的点单，就亮红点
     refreshBadge() {
-      var orders = wx.getStorageSync('orders') || []
+      var orders = getApp().getStorageSync('orders') || []
       var d = new Date()
       var m = d.getMonth() + 1
       var day = d.getDate()

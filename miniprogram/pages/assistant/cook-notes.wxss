@@ -1,0 +1,6 @@
+.cook-note-picker { border-radius: 13rpx; margin: 13rpx 0; padding: 15rpx 17rpx; box-sizing:border-box; background:#f5ece1; color:var(--brand); font-size: 27rpx; }
+.cook-note-row { border-top:1rpx solid #eee; padding:12rpx 0; }
+.cook-note-author { font-weight:700; color:var(--brand); font-size:24rpx; }
+.cook-note-date { color:#75675d; font-weight:400; margin-left:8rpx; }
+.cook-note-text { margin-top:7rpx; white-space:pre-wrap; word-break:break-word; line-height:1.5; font-size:27rpx; color:#403126; }
+.cook-note-actions button { margin-top: 12rpx; padding-left: 12rpx; padding-right: 12rpx; }

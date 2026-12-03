@@ -48,7 +48,7 @@
 }
 .section-title {
   font-size: 32rpx;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--brand);
   margin-bottom: 20rpx;
   display: flex;
@@ -118,3 +118,24 @@
   border-radius: 16rpx;
   background: #fff;
 }
+
+/* 扩大切换与勾选区域，清单和菜品在小屏可换行。 */
+.day-item { min-height: 72rpx; box-sizing: border-box; display: flex; align-items: center; }
+.ing-item { min-height: 88rpx; box-sizing: border-box; }
+.ing-name { min-width: 0; overflow-wrap: break-word; }
+.dish-chip { max-width: 100%; box-sizing: border-box; overflow-wrap: break-word; }
+.bottom-bar { padding-bottom: calc(20rpx + env(safe-area-inset-bottom)); }
+
+.day-tabs { margin-right: 145rpx; gap: 9rpx; }
+.day-item { margin-right: 0; padding-left: 14rpx; padding-right: 14rpx; flex: 1; text-align: center; white-space: nowrap; }
+.day-date { max-width: calc(100% - 138rpx); overflow-wrap: anywhere; }
+
+.ing-extra { flex-shrink: 0; color: var(--brand); background: #fff5ed; border-radius: 999rpx; padding: 4rpx 12rpx; margin-left: 12rpx; font-size: 22rpx; }
+.ing-extra + .ing-count { margin-left: 8rpx; }
+
+.cook-dish-notes { background: #fff7ef; border-radius: 18rpx; padding: 12rpx 18rpx; margin-top: 12rpx; }
+.cook-dish-note-title { color: var(--brand); font-size: 24rpx; font-weight: 600; }
+.cook-dish-note { margin-top: 6rpx; color: #694a39; font-size: 24rpx; overflow-wrap: break-word; white-space: pre-wrap; }
+.cook-dish-note-author { font-weight: 600; }
+
+.available-ingredients { color: #685b52; font-size: 25rpx; margin: 10rpx 0 18rpx; }

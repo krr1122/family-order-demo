@@ -1,0 +1,19 @@
+.sm-panel { margin-top: 20rpx; padding: 24rpx; border-radius: 24rpx; background: #fff7ef; color: #56392c; }
+.sm-head,.sm-row,.sm-actions { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
+.sm-title { font-size: 32rpx; font-weight: 700; }
+.sm-caption,.sm-reason,.sm-status,.sm-partner { font-size: 24rpx; line-height: 1.55; color: #735647; }
+.sm-option { background: #fffdfa; border: 1rpx solid #f4dece; border-radius: 18rpx; padding: 18rpx; margin-top: 16rpx; }
+.sm-option-title { color: #895237; font-size: 25rpx; font-weight: 650; }
+.sm-dish-name { margin-top: 8rpx; font-size: 30rpx; font-weight: 650; overflow-wrap: anywhere; }
+.sm-reason { margin-top: 8rpx; }
+.sm-partner { margin-top: 6rpx; color: #93465c; }
+.sm-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 15rpx; }
+.sm-panel button { margin: 0; display: inline-flex; justify-content: center; align-items: center; min-height: 58rpx; padding: 0 14rpx; border-radius: 13rpx; line-height: 1.2; font-size: 23rpx; }
+.sm-panel button::after { display: none; }
+.sm-panel button.sm-heart { background: #faeaf0; color: #8b4159; min-width: 82rpx; }
+.sm-panel button.sm-hearted { background: #f6d5e1; }
+.sm-panel button.sm-action { background: #f3d8b8; color: #543728; }
+.sm-panel button.sm-secondary { background: #f8ede2; color: #6d4933; }
+.sm-panel button.sm-link { background: transparent; color: #7a4d36; }
+.sm-panel button.sm-refresh { margin-top: 12rpx; }
+.sm-status { padding-top: 10rpx; }

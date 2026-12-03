@@ -359,3 +359,10 @@
   color: #c1292e;
   font-size: 22rpx;
 }
+
+.date-section { min-height: 146rpx; box-sizing: border-box; padding-right: 178rpx; }
+.date-actions { flex-wrap: wrap; row-gap: 8rpx; }
+
+.order-cook-note { border-top:1rpx solid #eee; padding:13rpx 0; }
+.order-cook-note-title { color:var(--brand); font-size:25rpx; font-weight:700; }
+.order-cook-note-body { margin-top:8rpx; white-space:pre-wrap; word-break:break-word; font-size:27rpx; line-height:1.5; }

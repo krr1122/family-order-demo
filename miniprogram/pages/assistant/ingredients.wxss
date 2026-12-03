@@ -1,0 +1,13 @@
+.ingredients-modal { max-height: 88vh; display: flex; flex-direction: column; }
+.ingredients-scroll { display: block; max-height: 38vh; margin-top: 18rpx; }
+.ingredient-row { width: 100%; display: flex; align-items: center; text-align: left; gap: 14rpx; background: #fcfaf8; border: 1rpx solid #e9ded4; border-radius: 14rpx; padding: 13rpx 15rpx; min-height: 77rpx; color: #40322a; margin-bottom: 8rpx; white-space: normal; }
+.ingredient-row.ingredient-selected { background: #f2ece3; border-color: #c9ad91; }
+.ingredient-check { display: grid; place-items: center; flex-shrink: 0; height: 37rpx; width: 37rpx; border-radius: 9rpx; background: #f4e9dd; color: #70543e; font-weight: 700; }
+.ingredient-selected .ingredient-check { background: var(--brand); color: #fff; }
+.ingredient-copy { flex: 1; min-width: 0; }
+.ingredient-name { font-weight: 650; overflow-wrap: anywhere; }
+.ingredient-detail { color: #685b52; font-size: 22rpx; margin-top: 3rpx; overflow-wrap: anywhere; }
+.ingredient-state { flex-shrink: 0; color: #685b52; font-size: 22rpx; }
+.ingredients-unknown, .ingredients-success { background: #f7f1e8; color: #624a36; padding: 12rpx 15rpx; border-radius: 12rpx; margin-top: 12rpx; font-size: 24rpx; }
+.ingredients-unknown-title { font-weight: 700; }
+.ingredients-unknown-item { display: inline-block; margin: 5rpx 12rpx 0 0; }

@@ -7,6 +7,8 @@ Page({
   data: {
     navBarHeight: 64,     // 导航栏块高(状态栏+44px)，onLoad 里按机型算
     dishes: [],
+    showFavorites: false,
+    favoriteIds: {},
     loading: true,
     searchKeyword: '',
     // 餐次不再参与筛选，只在「加入点单」时打标签（key 沿用 breakfast 兼容历史数据）
@@ -27,6 +29,7 @@ Page({
   },
 
   onLoad() {
+    if (!app.canEnterKitchen()) return
     // 导航栏块高 = 状态栏 + 44px（微信标准）；顶栏块高由原样式撑开，
     // 两块加起来 = 原来那块棕色的大小，图片已按这个高度预先裁好
     try {
@@ -34,7 +37,7 @@ Page({
       this.setData({ navBarHeight: (info.statusBarHeight || 20) + 44 })
     } catch (e) {}
     // 隐私协议：首次进入时弹出原生对话框
-    if (!app.globalData.privacyAgreed) {
+    if (!app.globalData.cloudConfigured && !app.globalData.privacyAgreed) {
       this.showPrivacyModal()
     }
     this.loadDishes()
@@ -63,74 +66,83 @@ Page({
     wx.reLaunch({ url: '/pages/home/home' })
   },
 
+  openAssistant() {
+    if (!app.canEnterKitchen()) return
+    wx.navigateTo({ url: '/pages/assistant/assistant' })
+  },
+
   onShow() {
-    // 设置自定义tabBar选中状态
+    if (!app.canEnterKitchen()) return
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({ selected: 0 })
     }
-    // 每次显示页面刷新菜品数据
+    this.setData({ showFavorites: !!app.globalData.cloudReady })
     this.loadDishes()
+    this.refreshFavorites()
+  },
+
+  async refreshFavorites() {
+    var account = app.getAccount()
+    if (!account || !account.paired) return
+    var seq = this._favoritesSeq = (this._favoritesSeq || 0) + 1
+    try {
+      var result = await app.coupleAction('moments', { op: 'list' })
+      var current = app.getAccount()
+      if (seq !== this._favoritesSeq || !current || account.pairId !== current.pairId ||
+          account.memberId !== current.memberId) return
+      var favorites = {}
+      ;(result.favorites || []).forEach(function (favorite) {
+        if (favorite.actorMemberId === account.memberId) favorites[favorite.dishId] = true
+      })
+      this.setData({ favoriteIds: favorites })
+    } catch (err) {
+      // Menu remains usable if social sync is temporarily unavailable.
+    }
+  },
+
+  async toggleFavorite(event) {
+    if (this._favoriteBusy || !app.globalData.cloudReady) return
+    var dishId = event.currentTarget.dataset.id
+    if (!dishId) return
+    var liked = !this.data.favoriteIds[dishId]
+    this._favoriteBusy = true
+    this._favoritesSeq = (this._favoritesSeq || 0) + 1
+    try {
+      await app.coupleAction('moments', { op: 'favorite', dishId: dishId, liked: liked })
+      var current = Object.assign({}, this.data.favoriteIds)
+      if (liked) current[dishId] = true
+      else delete current[dishId]
+      this.setData({ favoriteIds: current })
+      wx.showToast({ title: liked ? '已加入喜欢' : '已取消喜欢', icon: 'none' })
+    } catch (err) {
+      wx.showToast({ title: err.message || '没能保存，请重试', icon: 'none' })
+    } finally {
+      this._favoriteBusy = false
+    }
   },
 
   // 加载所有菜品（先展示本地缓存，后台异步拉云端）
   // useLocal=true 时仅从本地 Storage 重新加载（用于切换筛选等场景，不拉云端）
   async loadDishes(useLocal) {
-    var needRefresh = app.globalData.needRefresh
-
-    // 1. 立即展示本地缓存（秒开，不等待云端）
-    var localDishes = wx.getStorageSync('dishes') || []
-    if (localDishes.length > 0) {
-      this.allDishes = localDishes
+    this.allDishes = app.getStorageSync('dishes') || []
+    this.filterDishes()
+    this.setData({ loading: false })
+    if (useLocal || this._loadingDishes || !app.globalData.cloudReady) {
+      this.resolveImageUrls()
+      return
+    }
+    this._loadingDishes = true
+    try {
+      await app.globalData.cloudSyncPromise
+      this.allDishes = await app.fetchAllCloudDishes(app.globalData.db)
+      app.saveDishes(this.allDishes)
       this.filterDishes()
       this.resolveImageUrls()
-      this.setData({ loading: false })
-    } else {
-      this.setData({ loading: true })
-    }
-
-    // 仅本地模式（切换筛选等场景），不拉云端
-    if (useLocal) return
-
-    // 2. 等待初始同步完成（仅在不需要强制刷新时）
-    if (!needRefresh && app.globalData.cloudSyncPromise) {
-      try { await app.globalData.cloudSyncPromise } catch (e) {}
-    }
-
-    // 3. 拉取云端最新数据
-    if (app.globalData.cloudReady && app.globalData.db) {
-      try {
-        var db = app.globalData.db
-        var cloudDishes = await app.fetchAllCloudDishes(db)
-        if (cloudDishes && cloudDishes.length > 0) {
-          console.log('[一二布布厨房] 从云端刷新菜单 ' + cloudDishes.length + ' 道菜品' + (needRefresh ? '（强制刷新）' : ''))
-          // 云端数据直接使用（原作者遗留的「豌杂面」过滤 hack 已移除）
-          var filteredCloud = cloudDishes
-          if (filteredCloud && filteredCloud.length > 0) {
-            var currentLocal = wx.getStorageSync('dishes') || []
-            var merged = app.mergeDishes(currentLocal, filteredCloud)
-          // 清除已缓存的图片临时URL，强制重新解析（临时URL约2小时过期）
-          merged.forEach(function (d) {
-            if (d.imageFileId && d.imageFileId.indexOf('cloud://') === 0) {
-              d.imageUrl = ''
-            }
-          })
-          app.saveDishes(merged)
-          this.allDishes = merged
-          this.filterDishes()
-          this.resolveImageUrls()
-          this.setData({ loading: false })
-          // 清除强制刷新标记
-          if (needRefresh) {
-            app.globalData.needRefresh = false
-          }
-        } else {
-          // 云端只有过滤掉的脏数据，不做合并
-          console.log('[一二布布厨房] 云端 ' + cloudDishes.length + ' 道均被过滤')
-        }
-        }
-      } catch (err) {
-        console.warn('[一二布布厨房] 云端刷新失败，使用本地数据')
-      }
+    } catch (err) {
+      wx.showToast({ title: '菜单同步失败，可下拉重试', icon: 'none' })
+      this.resolveImageUrls()
+    } finally {
+      this._loadingDishes = false
     }
   },
 
@@ -175,14 +187,14 @@ Page({
     if (kw && kw.trim()) {
       dishes = app.searchDishes(dishes, kw)
     }
-    this.setData({ dishes })
+    var selected = (this.data.cuisines || []).find(function (item) { return item.key === cuisine })
+    this.setData({ dishes: app.decorateDishes(dishes), currentCuisineName: selected ? selected.name : '全部菜品' })
   },
 
   // 将 cloud:// 图片文件ID转为临时URL（解决非创建者无法查看图片的问题）
   resolveImageUrls() {
     if (!app.globalData.cloudReady) return
     // 防止重入：正在解析时不重复发起请求
-    if (this._resolving) return
     // 处理所有菜品（而非仅当前Tab显示的），确保切换Tab后图片也能显示
     var allDishes = this.allDishes || []
     var fileIds = []
@@ -194,7 +206,8 @@ Page({
       }
     })
     if (fileIds.length === 0) return
-    this._resolving = true
+    var imageSeq = (this._imageSeq || 0) + 1
+    this._imageSeq = imageSeq
 
     var that = this
     // 分批请求，每批最多50个（微信API限制）
@@ -208,25 +221,19 @@ Page({
     var allUrlMap = {}
     var batchPromises = batches.map(function (batch) {
       return new Promise(function (resolve) {
-        wx.cloud.getTempFileURL({
-          fileList: batch,
-          success: function (res) {
+        app.dishImageUrls(batch).then(function (res) {
             if (res.fileList) {
               res.fileList.forEach(function (f) {
                 if (f.tempFileURL && f.status === 0) allUrlMap[f.fileID] = f.tempFileURL
               })
             }
             resolve()
-          },
-          fail: function (err) {
-            console.warn('[一二布布厨房] getTempFileURL批次失败:', err.errMsg || err.message)
-            resolve()
-          }
-        })
+        }).catch(function () { resolve() })
       })
     })
 
     Promise.all(batchPromises).then(function () {
+      if (that._imageSeq !== imageSeq) return
       // 1. 更新 allDishes（确保切换Tab后图片也能显示）
       var allDishes = that.allDishes || []
       allDishes.forEach(function (d) {
@@ -237,8 +244,6 @@ Page({
       // 2. 重新筛选以更新当前显示
       that.filterDishes()
       // 3. 缓存 imageUrl 到 Storage
-      app.saveDishes(allDishes)
-      that._resolving = false
       console.log('[一二布布厨房] 已解析并缓存 ' + Object.keys(allUrlMap).length + ' 个图片URL')
     })
   },
@@ -305,7 +310,8 @@ Page({
   },
 
   // 确认加入购物车
-  confirmAddToOrder() {
+  async confirmAddToOrder() {
+    if (this._addingOrder || !app.canEnterKitchen()) return
     var pending = this.data.pendingDish
     var orderDate = this.data.pickerDate
     if (!pending || !orderDate) {
@@ -318,8 +324,26 @@ Page({
     var dishPrice = pending.price || 0
     var mealType = this.data.pickerMeal || 'breakfast'
 
+    if (app.globalData.cloudReady) {
+      this._addingOrder = true
+      try {
+        var result = await app.coupleAction('appendOrderDish', {
+          date: orderDate, mealType: mealType, dishId: dishId
+        })
+        app.cacheOrderResult(result)
+        app.globalData.needRefreshOrders = true
+        wx.showToast({ title: result.reopened ? '已加入，请重新确认点单' : result.changed === false ? '该菜已在点单中' : '已加入点单', icon: 'none' })
+        this.cancelDatePicker()
+      } catch (err) {
+        wx.showToast({ title: err.message || '未能加入，请重试', icon: 'none' })
+      } finally {
+        this._addingOrder = false
+      }
+      return
+    }
+
     // 检查该日期是否已经有未确认的订单
-    var localOrders = wx.getStorageSync('orders') || []
+    var localOrders = app.getStorageSync('orders') || []
     var existingOrder = null
     for (var i = 0; i < localOrders.length; i++) {
       if (localOrders[i].date === orderDate && localOrders[i].mealType === mealType && !localOrders[i].confirmed) {
@@ -345,7 +369,7 @@ Page({
       // 追加到已有订单
       existingOrder.dishes.push({ dishId: dishId, name: dishName, price: dishPrice })
       existingOrder.totalPrice = app.sumOrderTotal(existingOrder.dishes)
-      wx.setStorageSync('orders', localOrders)
+      app.setStorageSync('orders', localOrders)
     } else {
       // 创建新订单
       var newOrder = {
@@ -356,39 +380,7 @@ Page({
         createTime: new Date().toISOString()
       }
       localOrders.push(newOrder)
-      wx.setStorageSync('orders', localOrders)
-    }
-
-    // 同步到云端（非阻塞），确保订单有 creatorOpenId
-    if (app.globalData.cloudReady && app.globalData.db) {
-      var pendingOrder = existingOrder || localOrders[localOrders.length - 1]
-      if (!pendingOrder.creatorOpenId) {
-        pendingOrder.creatorOpenId = app.getDeviceId()
-        wx.setStorageSync('orders', localOrders)
-      }
-      var db = app.globalData.db
-      var cloudData = {
-        date: orderDate,
-        mealType: mealType,
-        dishes: pendingOrder.dishes,
-        totalPrice: pendingOrder.totalPrice,
-        creatorOpenId: pendingOrder.creatorOpenId,
-        confirmed: false,
-        createTime: pendingOrder.createTime || new Date().toISOString()
-      }
-      db.collection('orders').where({
-        date: orderDate,
-        mealType: mealType,
-        creatorOpenId: pendingOrder.creatorOpenId
-      }).get().then(function(res) {
-        if (res.data && res.data.length > 0) {
-          return db.collection('orders').doc(res.data[0]._id).update({ data: cloudData })
-        } else {
-          return db.collection('orders').add({ data: cloudData })
-        }
-      }).catch(function(err) {
-        console.warn('[一二布布厨房] 云端同步点单失败:', err.errMsg || err.message)
-      })
+      app.setStorageSync('orders', localOrders)
     }
 
     // 标记通知其他设备刷新

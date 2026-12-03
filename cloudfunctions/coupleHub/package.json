@@ -1,0 +1,7 @@
+{
+  "name": "coupleHub",
+  "version": "1.0.0",
+  "description": "一二布布厨房微信登录、双人绑定及共享数据",
+  "main": "index.js",
+  "dependencies": { "wx-server-sdk": "~2.6.3" }
+}

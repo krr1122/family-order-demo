@@ -1,7 +1,7 @@
 <view class="tab-bar">
   <view 
     wx:for="{{list}}" 
-    wx:key="index" 
+    wx:key="pagePath" 
     class="tab-bar-item {{selected === index ? 'active' : ''}}" 
     data-path="{{item.pagePath}}" 
     data-index="{{index}}" 

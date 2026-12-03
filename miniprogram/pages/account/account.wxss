@@ -1,0 +1,63 @@
+.account-page {
+  max-width: 750rpx; margin: 0 auto;
+  padding: 32rpx 28rpx calc(160rpx + env(safe-area-inset-bottom)); box-sizing: border-box;
+}
+.account-hero {
+  padding: 34rpx 32rpx; border-radius: 28rpx; color: #fff;
+  background: linear-gradient(135deg, var(--brand) 0%, var(--brand-light) 100%);
+}
+.account-kicker { font-size: 24rpx; }
+.account-title { margin: 8rpx 0; font-size: 52rpx; font-weight: 600; }
+.account-sub { font-size: 27rpx; }
+.account-card {
+  margin-top: 24rpx; padding: 28rpx;
+  border-radius: 24rpx; background: #fff; box-shadow: 0 4rpx 16rpx rgba(0,0,0,0.08);
+}
+.account-card-top { display: flex; justify-content: space-between; align-items: center; }
+.account-heading { font-size: 34rpx; font-weight: 600; }
+.account-badge { padding: 8rpx 16rpx; margin-left: 14rpx; border-radius: 999rpx; font-size: 23rpx; color: var(--brand); background: #f5ece1; }
+.account-copy { margin-top: 10rpx; color: #666; font-size: 26rpx; line-height: 1.6; word-break: break-word; }
+.account-value { color: var(--brand); margin-top: 18rpx; font-size: 30rpx; font-weight: 600; word-break: break-word; }
+.account-btn {
+  display: flex; align-items: center; justify-content: center;
+  padding: 14rpx 22rpx; margin: 20rpx 0 0; min-height: 88rpx;
+  font-size: 29rpx; line-height: 1.45; font-weight: 600;
+  box-sizing: border-box; border-radius: 16rpx;
+}
+.account-btn::after { border: 0; }
+.account-btn[disabled] { opacity: 0.62; }
+.account-primary { color: #fff; background: var(--brand); }
+.account-secondary { color: var(--brand); background: #fff; border: 2rpx solid var(--brand); }
+.account-logout { color: #c1292e; background: #fff; border: 2rpx solid #c1292e; }
+.account-input {
+  box-sizing: border-box; background: #f8f9fa; width: 100%; height: 88rpx;
+  padding: 0 20rpx; margin-top: 22rpx; border: 2rpx solid #e0e0e0; border-radius: 16rpx; font-size: 28rpx;
+}
+.account-alert { margin-top: 24rpx; padding: 18rpx 22rpx; border: 2rpx solid #c1292e; border-radius: 14rpx; color: #c1292e; background: #fff; line-height: 1.45; }
+
+.account-partner {
+  margin-top: 20rpx; padding: 20rpx; border-radius: 18rpx; background: #f5ece1;
+  display: flex; align-items: center;
+}
+.account-partner-initial {
+  width: 84rpx; height: 84rpx; margin-right: 18rpx; border-radius: 50%;
+  flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+  background: var(--brand); color: #fff; font-size: 34rpx; font-weight: 700;
+}
+.account-partner-text { min-width: 0; }
+.account-partner-label, .account-partner-date { color: #666; font-size: 23rpx; line-height: 1.45; }
+.account-partner-name { margin: 4rpx 0; color: var(--brand); font-size: 32rpx; line-height: 1.35; font-weight: 700; word-break: break-word; }
+
+.account-avatar-picker { margin: 22rpx 0 10rpx; }
+.account-avatar-label { color: #666; font-size: 25rpx; margin-bottom: 9rpx; }
+.account-avatar-options { display: flex; flex-wrap: wrap; }
+.account-avatar-option {
+  box-sizing: border-box; display: flex; align-items: center; line-height: 1.4;
+  padding: 9rpx 17rpx 9rpx 10rpx; margin: 0 14rpx 8rpx 0;
+  border-radius: 999rpx; border: 2rpx solid #e6d9cc; background: #fff;
+  color: var(--brand); font-size: 26rpx; font-weight: 500;
+}
+.account-avatar-option::after { border: 0; }
+.account-avatar-active { background: #f5ece1; border-color: var(--brand); }
+.account-avatar-small { display: block; width: 56rpx; height: 56rpx; border-radius: 50%; margin-right: 9rpx; background: #fff3cd; }
+.account-partner-avatar { display: block; width: 88rpx; height: 88rpx; flex: 0 0 88rpx; border-radius: 50%; background: #fff3cd; }

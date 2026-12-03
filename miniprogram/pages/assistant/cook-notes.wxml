@@ -1,0 +1,24 @@
+<view wx:if="{{cookNotesOpen}}" class="assistant-panel cook-notes-panel">
+  <view class="assistant-panel-top">
+    <view class="assistant-panel-title">上次怎么做</view>
+    <button class="assistant-secondary" bindtap="closeCookNotes" disabled="{{cookNotesBusy}}">收起</button>
+  </view>
+  <view class="assistant-help">留给你们两个人的做菜备注。发布后，搭档点到这道菜也会看到。</view>
+  <picker mode="selector" range="{{cookNotesDishes}}" range-key="name" value="{{cookNotesDishIndex}}" bindchange="selectCookNoteDish" disabled="{{cookNotesBusy || cookNotesLoading || !cookNotesDishes.length}}">
+    <view class="cook-note-picker">{{cookNotesDishName || (cookNotesDishes.length ? '选择一道菜 ›' : '还没有可选择的菜品')}}</view>
+  </picker>
+  <view wx:if="{{cookNotesLoading}}" class="assistant-help">正在加载…</view>
+  <view wx:if="{{cookNotesError}}" class="assistant-error" role="alert">{{cookNotesError}}</view>
+  <block wx:if="{{cookNotesDishId && !cookNotesLoading}}">
+    <view wx:for="{{cookNotesRows}}" wx:key="memberId" class="cook-note-row">
+      <view class="cook-note-author">{{item.displayName}}{{item.mine ? '（我）' : ''}} <text class="cook-note-date">{{item.dateLabel}}</text></view>
+      <view class="cook-note-text">{{item.text}}</view>
+    </view>
+    <view wx:if="{{!cookNotesRows.length && !cookNotesError}}" class="assistant-help">这道菜还没有做法备注。</view>
+    <textarea class="assistant-input" maxlength="400" value="{{cookNotesDraft}}" bindinput="typeCookNote" placeholder="例：鸡翅先煎到两面金黄，再加可乐收汁。" disabled="{{cookNotesBusy}}"/>
+    <view class="assistant-panel-top cook-note-actions">
+      <button wx:if="{{cookNotesMine}}" class="assistant-secondary" bindtap="removeCookNote" disabled="{{cookNotesBusy}}">删除我的备注</button>
+      <button class="assistant-primary" bindtap="saveCookNote" loading="{{cookNotesBusy}}" disabled="{{cookNotesBusy || !cookNotesDraft}}">保存共享备注</button>
+    </view>
+  </block>
+</view>

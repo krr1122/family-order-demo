@@ -42,7 +42,7 @@
       <view wx:for="{{section.dishes}}" wx:for-item="dish" wx:key="_id" class="dish-item">
         <!-- 图片 -->
         <view class="dish-thumb-wrap">
-          <image wx:if="{{dish.imageBase64 || dish.imageUrl || dish.imageFileId}}" class="dish-thumb" src="{{dish.imageBase64 || dish.imageUrl || dish.imageFileId}}" mode="aspectFill" />
+          <image wx:if="{{dish.displayImage}}" class="dish-thumb" src="{{dish.displayImage}}" mode="aspectFill" />
           <view wx:else class="dish-thumb-placeholder">
             <text>{{dish.cuisineEmoji || '🍲'}}</text>
           </view>

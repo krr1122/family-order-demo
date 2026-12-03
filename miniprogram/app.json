@@ -6,7 +6,11 @@
     "pages/weekly/weekly",
     "pages/dish-manage/dish-manage",
     "pages/dish-edit/dish-edit",
-    "pages/cooking/cooking"
+    "pages/cooking/cooking",
+    "pages/couple/couple",
+    "pages/moments/moments",
+    "pages/account/account",
+    "pages/assistant/assistant"
   ],
   "window": {
     "backgroundTextStyle": "light",
@@ -36,6 +40,10 @@
       {
         "pagePath": "pages/dish-manage/dish-manage",
         "text": "管理"
+      },
+      {
+        "pagePath": "pages/account/account",
+        "text": "我的"
       }
     ]
   },

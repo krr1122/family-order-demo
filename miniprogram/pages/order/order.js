@@ -18,6 +18,8 @@ Page({
     hasPending: false,
     todayTotal: '0.00',
     confirming: false,
+    pendingCount: 0,
+    pendingTotal: '0.00',
     // 历史日志
     historyDate: '',
     historyOrders: [],
@@ -25,6 +27,7 @@ Page({
   },
 
   onLoad() {
+    if (!app.canEnterKitchen()) return
     // 自定义导航栏高度 = 状态栏 + 44px（微信标准）
     try {
       const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
@@ -34,10 +37,10 @@ Page({
     this.setData({ today: today, selectedDate: today })
     this.smartDateNavigate()
     this.updateDateLabel()
-    this.loadTodayOrders()
   },
 
   onShow() {
+    if (!app.canEnterKitchen()) return
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({ selected: 1 })
     }
@@ -52,11 +55,10 @@ Page({
     if (this.data.historyDate) {
       this.loadHistory()
     }
-    // 检测 needRefreshOrders 标记，强制同步云端（loadTodayOrders 已包含云端拉取）
-    if (app.globalData.needRefreshOrders) {
-      app.globalData.needRefreshOrders = false
-      this.loadTodayOrders()
-    }
+  },
+
+  async onPullDownRefresh() {
+    try { await this.loadTodayOrders() } finally { wx.stopPullDownRefresh() }
   },
 
   // 智能日期定位
@@ -64,7 +66,7 @@ Page({
     var today = this.data.today
     var selectedDate = this.data.selectedDate
     var currentTab = this.data.currentTab
-    var allOrders = wx.getStorageSync('orders') || []
+    var allOrders = app.getStorageSync('orders') || []
 
     // 检查当前选中日期是否有订单
     var hasSelectedOrders = false
@@ -143,9 +145,22 @@ Page({
 
   // 从本地加载订单并异步同步云端（先展示本地缓存秒开，再拉云端合并）
   async loadTodayOrders() {
+    this.renderTodayOrders()
+    if (this._syncingOrders || this._orderBusy || !app.globalData.cloudReady) return
+    this._syncingOrders = true
+    try {
+      await app.refreshOrders()
+      this.renderTodayOrders()
+      if (this.data.historyDate) this.renderHistory()
+    } catch (err) {
+      wx.showToast({ title: '订单同步失败，可下拉重试', icon: 'none' })
+    } finally { this._syncingOrders = false }
+  },
+
+  renderTodayOrders() {
     var selectedDate = this.data.selectedDate
     var currentTab = this.data.currentTab
-    var allOrders = wx.getStorageSync('orders') || []
+    var allOrders = app.getStorageSync('orders') || []
     var todayDishes = []
     var hasPending = false
 
@@ -153,7 +168,8 @@ Page({
       var order = allOrders[i]
       if (order.date === selectedDate && order.mealType === currentTab) {
         var confirmed = !!order.confirmed
-        if (!confirmed) hasPending = true
+        var editable = !confirmed && (!app.globalData.cloudReady || order.creatorOpenId === app.getUserOpenId())
+        if (editable) hasPending = true
         var dishes = order.dishes || []
         for (var j = 0; j < dishes.length; j++) {
           todayDishes.push({
@@ -161,6 +177,9 @@ Page({
             name: dishes[j].name,
             price: dishes[j].price || 0,
             confirmed: confirmed,
+            editable: editable,
+            orderId: order._id,
+            _key: (order._id || i) + '_' + dishes[j].dishId,
             _orderIndex: i,
             _dishIndex: j
           })
@@ -172,92 +191,82 @@ Page({
 
     this.setData({
       todayDishes: todayDishes,
+      sharedCookNotes: [],
       hasPending: hasPending,
-      todayTotal: total.toFixed(2)
+      todayTotal: total.toFixed(2),
+      pendingCount: todayDishes.filter(function (d) { return d.editable }).length,
+      pendingTotal: app.sumOrderTotal(todayDishes.filter(function (d) { return d.editable })).toFixed(2)
     })
-
-    // 异步从云端拉取并合并（不阻塞 UI）
-    if (this._syncingOrders || !app.globalData.cloudReady || !app.globalData.db) return
-    this._syncingOrders = true
-    try {
-      var db = app.globalData.db
-      var cloudOrders = await app.fetchAllCloudOrders(db)
-      if (cloudOrders && cloudOrders.length > 0) {
-        var localOrders = wx.getStorageSync('orders') || []
-        var merged = app.mergeOrders(localOrders, cloudOrders)
-        // 应用待删列表过滤，避免云端未同步的已删菜品被恢复
-        var pendingDeletions = wx.getStorageSync('pendingDeletions') || []
-        if (pendingDeletions.length > 0) {
-          merged = app.applyPendingDeletions(merged, pendingDeletions)
-        }
-        wx.setStorageSync('orders', merged)
-        console.log('[一二布布厨房] 云端订单已合并: 本地 ' + localOrders.length + ' + 云端 ' + cloudOrders.length + ' = ' + merged.length + ' 条')
-        // 用合并后的数据刷新视图（_syncingOrders=true 阻止递归同步）
-        this.loadTodayOrders()
-        // 同步刷新历史
-        if (this.data.historyDate) {
-          this.loadHistory()
-        }
-      }
-    } catch (err) {
-      console.warn('[一二布布厨房] 云端订单拉取失败:', err.errMsg || err.message)
-    }
-    this._syncingOrders = false
+    this.refreshOrderCookNotes(todayDishes)
   },
 
-  // 移除今日菜品
-  removeTodayDish(e) {
-    var index = e.currentTarget.dataset.index
-    var dish = this.data.todayDishes[index]
-    if (!dish || dish.confirmed) return
-
-    var allOrders = wx.getStorageSync('orders') || []
-    var oi = dish._orderIndex
-    var di = dish._dishIndex
-
-    if (oi === undefined || !allOrders[oi]) return
-
-    // 记录订单信息（用于后续云端同步）
-    var orderDate = allOrders[oi].date
-    var orderMealType = allOrders[oi].mealType
-    var orderCreatorOpenId = allOrders[oi].creatorOpenId
-    var orderRemoved = allOrders[oi].dishes.length === 1
-
-    allOrders[oi].dishes.splice(di, 1)
-    if (allOrders[oi].dishes.length === 0) {
-      allOrders.splice(oi, 1)
-    } else {
-      allOrders[oi].totalPrice = app.sumOrderTotal(allOrders[oi].dishes)
+  async refreshOrderCookNotes(dishes) {
+    var key = this._orderCookNotesKey = {}
+    var account = typeof app.getAccount === 'function' ? app.getAccount() : null
+    if (!account || !account.paired || !app.globalData.cloudReady) return
+    var ids = [...new Set(dishes.map(d => d.dishId).filter(id => typeof id === 'string' && id.length))]
+    if (!ids.length) return
+    try {
+      var requests = []
+      for (var i = 0; i < ids.length; i += 20) {
+        requests.push(app.coupleAction('cookNotes', { op: 'list', dishIds: ids.slice(i, i + 20) }))
+      }
+      var results = await Promise.all(requests)
+      var current = app.getAccount()
+      if (this._orderCookNotesKey !== key || !current || current.pairId !== account.pairId ||
+          current.memberId !== account.memberId) return
+      var sharedCookNotes = [].concat(...results.map(result => result.notes || [])).map(note => ({
+        ...note, key: note.dishId + ':' + note.memberId
+      }))
+      this.setData({ sharedCookNotes })
+    } catch (err) {
+      // Order use remains available if the extra note request fails.
     }
-    wx.setStorageSync('orders', allOrders)
+  },
 
-    // 同步更新云端
-    if (app.globalData.cloudReady && app.globalData.db && orderCreatorOpenId) {
-      var db = app.globalData.db
-      db.collection('orders').where({
-        date: orderDate,
-        mealType: orderMealType,
-        creatorOpenId: orderCreatorOpenId
-      }).get().then(function(res) {
-        if (res.data && res.data.length > 0) {
-          var cloudId = res.data[0]._id
-          if (orderRemoved) {
-            return db.collection('orders').doc(cloudId).remove()
-          } else {
-            var remainingDishes = allOrders[oi] ? allOrders[oi].dishes : []
-            var remainingTotal = allOrders[oi] ? allOrders[oi].totalPrice : 0
-            return db.collection('orders').doc(cloudId).update({ data: { dishes: remainingDishes, totalPrice: remainingTotal } })
-          }
-        }
-      }).catch(function(err) {
-        console.warn('[一二布布厨房] 云端同步移除失败:', err.errMsg || err.message)
-      })
+  async removeTodayDish(e) {
+    var dish = this.data.todayDishes[e.currentTarget.dataset.index]
+    if (!dish || !dish.editable || this._orderBusy || !app.canEnterKitchen()) return
+    if (app.globalData.cloudReady) {
+      await this.changeCloudOrder('removeOrderDishes', { orderId: dish.orderId, dishIds: [dish.dishId] }, '已移除')
+      return
     }
+    var orders = app.getStorageSync('orders') || []
+    var order = orders[dish._orderIndex]
+    if (!order || order.confirmed) return
+    order.dishes = order.dishes.filter(function (item) { return item.dishId !== dish.dishId })
+    if (!order.dishes.length) orders.splice(dish._orderIndex, 1)
+    else order.totalPrice = app.sumOrderTotal(order.dishes)
+    app.setStorageSync('orders', orders)
+    this.renderTodayOrders()
+    this.refreshTabBadge()
+  },
 
-    // 标记通知其他设备
-    app.globalData.needRefreshOrders = true
+  async changeCloudOrder(action, payload, message) {
+    if (this._orderBusy) return
+    this._orderBusy = true
+    this.setData({ confirming: true })
+    try {
+      var result = await app.coupleAction(action, payload)
+      app.cacheOrderResult(result, payload.orderId)
+      app.globalData.needRefreshOrders = true
+      wx.showToast({ title: message, icon: 'success' })
+    } catch (err) {
+      wx.showToast({ title: err.message || '未保存，请重试', icon: 'none' })
+    } finally {
+      this._orderBusy = false
+      this.setData({ confirming: false })
+      this.renderTodayOrders()
+      this.refreshTabBadge()
+    }
+  },
 
-    this.loadTodayOrders()
+  selectedDraft() {
+    var that = this
+    return (app.getStorageSync('orders') || []).find(function (order) {
+      return order.date === that.data.selectedDate && order.mealType === that.data.currentTab &&
+        !order.confirmed && (!app.globalData.cloudReady || order.creatorOpenId === app.getUserOpenId())
+    })
   },
 
   // 确认下单
@@ -268,130 +277,50 @@ Page({
     }
   },
 
-  confirmOrder() {
-    if (this.data.todayDishes.length === 0) return
-    
-    // 使用本地设备UUID作为用户标识（同步可用，不依赖云函数）
-    var deviceId = app.getDeviceId()
-    
-    this.setData({ confirming: true })
-
-    var selectedDate = this.data.selectedDate
-    var currentTab = this.data.currentTab
-    var allOrders = wx.getStorageSync('orders') || []
-    var changed = false
-
-    for (var i = 0; i < allOrders.length; i++) {
-      var order = allOrders[i]
-      if (order.date === selectedDate && order.mealType === currentTab && !order.confirmed) {
+  async confirmOrder() {
+    if (this._orderBusy || !app.canEnterKitchen()) return
+    var draft = this.selectedDraft()
+    if (!draft) return
+    if (app.globalData.cloudReady) {
+      await this.changeCloudOrder('confirmOrder', { orderId: draft._id }, '点单成功')
+      return
+    }
+    var date = this.data.selectedDate
+    var meal = this.data.currentTab
+    var orders = app.getStorageSync('orders') || []
+    orders.forEach(function (order) {
+      if (order.date === date && order.mealType === meal && !order.confirmed) {
         order.confirmed = true
-        order.confirmedTime = new Date().toLocaleString('zh-CN')
-        // 新增：记录点单者信息
-        order.creatorOpenId = app.getDeviceId()
-        order.creatorName = wx.getStorageSync('userName') || '成员'
-        changed = true
-        
-        // 同步到云端（upsert：查重后决定新增还是更新）
-        if (app.globalData.cloudReady && app.globalData.db) {
-          var db = app.globalData.db
-          var totalPrice = app.sumOrderTotal(order.dishes)
-          var cloudData = {
-            date: order.date,
-            mealType: order.mealType,
-            dishes: order.dishes,
-            totalPrice: totalPrice,
-            confirmed: true,
-            confirmedTime: order.confirmedTime,
-            creatorOpenId: order.creatorOpenId,
-            creatorName: order.creatorName,
-            createTime: new Date().toISOString()
-          }
-          var thatOrder = order
-          // 先查询是否已存在同日期+同餐别+同用户的订单
-          db.collection('orders').where({
-            date: order.date,
-            mealType: order.mealType,
-            creatorOpenId: order.creatorOpenId
-          }).get().then(function(res) {
-            if (res.data && res.data.length > 0) {
-              // 已存在 → 更新
-              return db.collection('orders').doc(res.data[0]._id).update({ data: cloudData })
-            } else {
-              // 不存在 → 新增
-              return db.collection('orders').add({ data: cloudData })
-            }
-          }).then(function() {
-            console.log('[一二布布厨房] 点单已同步到云端')
-            app.sendOrderNotification(thatOrder)
-          }).catch(function(err) {
-            console.warn('[一二布布厨房] 云端同步失败，仅保存本地:', err.errMsg || err.message)
-          })
-        }
+        order.confirmedTime = new Date().toISOString()
       }
-    }
-
-    if (changed) {
-      wx.setStorageSync('orders', allOrders)
-      // 订单状态变了 → 立刻刷新 tabBar 上的待办红点
-      this.refreshTabBadge()
-    }
-
-    var that = this
-    var dateLabel = selectedDate === this.data.today ? '今日' : selectedDate
-    wx.showToast({ title: dateLabel + ' 点单成功', icon: 'success' })
-    // 标记通知其他设备
-    app.globalData.needRefreshOrders = true
-    setTimeout(function() {
-      that.setData({ confirming: false })
-      that.loadTodayOrders()
-    }, 500)
+    })
+    app.setStorageSync('orders', orders)
+    this.renderTodayOrders()
+    this.refreshTabBadge()
+    wx.showToast({ title: '点单成功', icon: 'success' })
   },
 
-  // 取消预定（删除指定日期的未确认订单）
   cancelPreOrder() {
-    var selectedDate = this.data.selectedDate
-    var currentTab = this.data.currentTab
+    if (this._orderBusy || !app.canEnterKitchen()) return
+    var draft = this.selectedDraft()
+    if (!draft) return
     var that = this
-
     wx.showModal({
       title: '确认取消',
-      content: '确定要取消 ' + selectedDate + ' 的预定吗？',
-      success: function(res) {
+      content: '确定取消 ' + draft.date + ' 的预定吗？',
+      success: async function (res) {
         if (!res.confirm) return
-
-        var allOrders = wx.getStorageSync('orders') || []
-        var newOrders = []
-        var removed = false
-
-        for (var i = 0; i < allOrders.length; i++) {
-          var order = allOrders[i]
-          if (order.date === selectedDate && order.mealType === currentTab && !order.confirmed) {
-            removed = true
-            // 同步删除云端记录
-            if (app.globalData.cloudReady && app.globalData.db && order.creatorOpenId) {
-              app.globalData.db.collection('orders').where({
-                date: selectedDate,
-                mealType: currentTab,
-                creatorOpenId: order.creatorOpenId,
-                confirmed: false
-              }).remove().then(function() {
-                console.log('[一二布布厨房] 云端预定已删除')
-              }).catch(function(err) {
-                console.warn('[一二布布厨房] 云端删除失败:', err.errMsg || err.message)
-              })
-            }
-          } else {
-            newOrders.push(order)
-          }
+        if (app.globalData.cloudReady) {
+          await that.changeCloudOrder('cancelDraft', { orderId: draft._id }, '已取消预定')
+          return
         }
-
-        if (removed) {
-          wx.setStorageSync('orders', newOrders)
-          wx.showToast({ title: '已取消预定', icon: 'success' })
-        } else {
-          wx.showToast({ title: '无可取消的预定', icon: 'none' })
-        }
-        that.loadTodayOrders()
+        var orders = (app.getStorageSync('orders') || []).filter(function (order) {
+          return order.confirmed || order.date !== draft.date || order.mealType !== draft.mealType
+        })
+        app.setStorageSync('orders', orders)
+        that.renderTodayOrders()
+        that.refreshTabBadge()
+        wx.showToast({ title: '已取消预定', icon: 'success' })
       }
     })
   },
@@ -411,27 +340,18 @@ Page({
     var date = this.data.historyDate
     if (!date) return
 
-    // 异步拉取云端数据并合并（仅当没有正在进行的同步时，避免重复请求）
-    if (!this._syncingOrders && app.globalData.cloudReady && app.globalData.db) {
-      try {
-        var db = app.globalData.db
-        var cloudOrders = await app.fetchAllCloudOrders(db)
-        if (cloudOrders && cloudOrders.length > 0) {
-          var localOrders = wx.getStorageSync('orders') || []
-          var merged = app.mergeOrders(localOrders, cloudOrders)
-          // 应用待删列表过滤，避免云端未同步的已删菜品被恢复
-          var pendingDeletions = wx.getStorageSync('pendingDeletions') || []
-          if (pendingDeletions.length > 0) {
-            merged = app.applyPendingDeletions(merged, pendingDeletions)
-          }
-          wx.setStorageSync('orders', merged)
-        }
-      } catch (err) {
-        console.warn('[一二布布厨房] 云端历史数据拉取失败:', err.errMsg || err.message)
+    if (!this._syncingOrders && app.globalData.cloudReady) {
+      try { await app.refreshOrders() } catch (err) {
+        wx.showToast({ title: '历史同步失败', icon: 'none' })
       }
     }
+    this.renderHistory()
+  },
 
-    var allOrders = wx.getStorageSync('orders') || []
+  renderHistory() {
+    var date = this.data.historyDate
+    if (!date) return
+    var allOrders = app.getStorageSync('orders') || []
     var orders = allOrders.filter(function(o) {
       return o.date === date
     })
