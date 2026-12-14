@@ -1,3 +1,4 @@
+@import "./companion.wxss";
 /* 自定义导航栏（卡通脸上半） */
 .custom-nav {
   position: relative;
@@ -139,3 +140,22 @@
 .cook-dish-note-author { font-weight: 600; }
 
 .available-ingredients { color: #685b52; font-size: 25rpx; margin: 10rpx 0 18rpx; }
+
+.page button.weekly-buy-link{width:calc(100% - 56rpx);font-size:28rpx;background:#e5f0e9;color:#26533e;padding:20rpx;margin:24rpx 28rpx;line-height:1.6;border-radius:22rpx}
+.page button.weekly-buy-link::after{border:none}
+
+
+/* 2.0 今日饭桌 */
+.page {background:var(--paper);color:var(--ink);box-sizing:border-box;}
+.page .day-bar {background:linear-gradient(180deg,var(--brand-top),var(--paper));color:var(--ink);}
+.day-bar .day-tabs {text-shadow:none;}
+.day-bar .day-item {justify-content:center;background:transparent;min-height:78rpx;color:var(--muted);}
+.day-bar .day-item.active {color:white;background:var(--brand);}
+.day-bar .day-date {opacity:1;color:var(--muted);font-size:26rpx;}
+.page .section {box-shadow:none;border:1rpx solid var(--edge);border-radius:28rpx;background:#fffefa;}
+.page .section-title {color:var(--ink);font-size:33rpx;}
+.page .ing-name {color:var(--ink);}
+.page .ing-item.picked .ing-name {color:var(--muted);}
+.page .ing-item.picked .ing-check {background:var(--leaf);border-color:var(--leaf);}
+.page .dish-chips {gap:12rpx;flex-wrap:wrap;}
+.page .dish-chips .buddy-chip {background:#f7e8da;font-weight:600;}

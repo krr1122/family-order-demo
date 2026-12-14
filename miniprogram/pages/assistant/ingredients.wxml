@@ -5,6 +5,11 @@
       <text class="assistant-pill">两人共享</text>
     </view>
     <view class="assistant-help">{{ingredientsPreviewed ? '勾掉家里已有的食材，只把剩下的加入采购清单。' : '选今晚要做的菜，布布会整理菜单里已记录的食材。'}}</view>
+    <view wx:if="{{ingredientSource && ingredientsPreviewed && !ingredientsNotice}}" class="assistant-help">
+      <view wx:if="{{ingredientRevision}}">本次只更新我从{{ingredientSource.origin === 'shared' ? '双人菜单' : '配餐卡'}}同步的{{ingredientSource.mealType === 'dinner' ? '晚餐' : '午餐'}}。勾选家里有会影响两人今天的清单。</view>
+      <view wx:else>旧云函数仅支持追加，请升级 coupleHub 后再换菜同步。</view>
+      <view wx:if="{{ingredientPrevious}}">上次待买 · {{ingredientPrevious}}</view>
+    </view>
     <view wx:if="{{ingredientsBusy === 'dishes'}}" class="assistant-help" role="status">正在读取菜单…</view>
     <scroll-view wx:if="{{!ingredientsPreviewed && ingredientsChoices.length}}" class="ingredients-scroll" scroll-y="true">
       <button wx:for="{{ingredientsChoices}}" wx:key="id" class="ingredient-row {{item.selected ? 'ingredient-selected' : ''}}" data-id="{{item.id}}" bindtap="toggleIngredientDish" disabled="{{ingredientsBusy}}" aria-pressed="{{item.selected}}">

@@ -1,0 +1,66 @@
+<view class="wb">
+  <view class="wb-banner">
+    <view class="wb-top">
+      <view><view class="wb-caption">一二布布厨房 · 两人共享</view><view class="wb-heading">这周一起买</view></view>
+      <image class="wb-chef" mode="aspectFit" src="/images/bubu-chef.png"/>
+    </view>
+    <view class="wb-top">
+      <text>{{active ? active.period+'　已买 '+active.done+' / '+active.rows.length : '菜单选好后，先核对缺料'}}</text>
+      <button class="wb-refresh" bindtap="refresh" disabled="{{busy}}" loading="{{busy === 'get'}}">刷新</button>
+    </view>
+    <progress wx:if="{{active}}" percent="{{active.percent}}" stroke-width="6" border-radius="5" activeColor="#ffe3a7" backgroundColor="#58816c"/>
+  </view>
+  <view class="wb-feedback" wx:if="{{notice}}">{{notice}}</view>
+  <view class="wb-feedback wb-warn" wx:if="{{error}}" role="alert">{{error}}</view>
+  <view class="wb-card" wx:if="{{pending}}">
+    <view class="wb-title">{{pending.mine ? '等搭档核对' : '搭档请你核对'}} · {{pending.rows.length}} 项</view>
+    <view class="wb-sub">{{pending.period}}　来自 {{pending.count}} 餐</view>
+    <view class="wb-warn" wx:if="{{pending.outdated}}">菜单、日期、库存或已购进度有变化，请先{{pending.mine ? '撤回' : '退回'}}再重新计算。</view>
+    <view class="wb-line" wx:for="{{pending.rows}}" wx:key="id">
+      <view class="wb-grow">{{item.name}}<view class="wb-sub">{{item.dateText}} 首次需要 · {{item.uses}} 餐缺少</view><view wx:if="{{item.previous}}" class="wb-warn">{{item.previous}}</view></view>
+      <text>{{item.amountText}}</text>
+    </view>
+    <view class="wb-sub">请核对标有「需核量」的食材。确认后启用新清单{{active ? '，替换下方旧清单及已购勾选' : ''}}，不改当天采购和冰箱。</view>
+    <view class="wb-actions">
+      <button bindtap="sendBack" disabled="{{busy || blocked}}">{{pending.mine ? '撤回提议' : '退回重算'}}</button>
+      <button wx:if="{{!pending.mine && !pending.outdated}}" bindtap="accept" class="wb-primary" disabled="{{busy || blocked}}">确认启用</button>
+    </view>
+  </view>
+  <view wx:elif="{{preview}}" class="wb-card">
+    <view class="wb-title">核对缺料 · {{preview.count}} 餐</view>
+    <view class="wb-sub">{{preview.period}}　只勾选这次需要购买的食材。旧清单已买过的默认不选，如需补买请另行核量。</view>
+    <view class="wb-line" wx:for="{{preview.rows}}" wx:key="id" data-index="{{index}}" bindtap="choose" role="checkbox" aria-checked="{{item.selected}}">
+      <text class="wb-check {{item.selected ? 'wb-on' : ''}}">{{item.selected ? '✓' : ''}}</text>
+      <view class="wb-grow">{{item.name}}<view class="wb-sub">{{item.dateText}} 首次需要 · {{item.uses}} 餐缺少</view><view class="wb-warn" wx:if="{{item.previous}}">{{item.previous}}</view></view>
+      <text class="{{item.amount === null ? 'wb-warn' : ''}}">{{item.amountText}}</text>
+    </view>
+    <view class="wb-feedback" wx:if="{{!preview.rows.length}}">已登记的主料都够用，暂时不用补买。</view>
+    <view class="wb-sub" wx:else>请先核实用量，再发给搭档。对方确认后才会替换原清单和勾选记录。</view>
+    <view class="wb-actions">
+      <button bindtap="closePreview" disabled="{{busy}}">返回</button>
+      <button class="wb-primary" bindtap="submit" disabled="{{busy || !selected || blocked}}">请搭档核对 · {{selected}}</button>
+    </view>
+  </view>
+  <view class="wb-card" wx:elif="{{revision !== null}}">
+    <view class="wb-title">{{hasMenu ? '从共享菜单算缺料' : '先共享一周菜单'}}</view>
+    <view class="wb-sub" wx:if="{{hasMenu}}">从今天起，按餐次抵扣可用冰箱余量。手填的临时数量和当天采购不参与计算，请留意重复项。</view>
+    <view class="wb-sub" wx:else>到「问布布 → 一周菜单」生成并共享，回来刷新即可。已过日期的餐次不参与计算。</view>
+    <button wx:if="{{hasMenu}}" class="wb-primary" bindtap="calculate" loading="{{busy === 'preview'}}" disabled="{{busy || blocked}}">{{active ? '重算并核对' : '计算本周缺料'}}</button>
+  </view>
+  <view class="wb-card" wx:if="{{active && !preview}}">
+    <view class="wb-top">
+      <view class="wb-title">{{active.remaining ? '还需买 '+active.remaining+' 项' : '已全部买齐'}}</view>
+      <button class="wb-small" bindtap="filterRows">{{filter ? '显示全部' : '只看待买'}}</button>
+    </view>
+    <view class="wb-warn" wx:if="{{active.menuChanged}}">共享菜单已更新，下方仍是上次确认的清单。</view>
+    <view class="wb-sub" wx:if="{{pending}}">继续勾选会使上方提议失效，需重新核对。</view>
+    <block wx:for="{{active.rows}}" wx:key="id">
+      <view wx:if="{{!filter || !item.picked}}" class="wb-line {{item.picked ? 'wb-done' : ''}}" data-index="{{index}}" bindtap="checkRow" role="checkbox" aria-checked="{{item.picked}}">
+        <text class="wb-check {{item.picked ? 'wb-on' : ''}}">{{item.picked ? '✓' : ''}}</text>
+        <view class="wb-grow">{{item.name}}<view class="wb-sub">{{item.dateText}} 首次需要</view></view><text>{{item.amountText}}</text>
+      </view>
+    </block>
+    <button wx:if="{{active.remaining}}" disabled="{{busy || blocked}}" bindtap="copyRows">复制待买清单</button>
+  </view>
+  <view class="wb-sub wb-foot">下拉刷新查看搭档的操作。勾选只记录周采购进度，不会自动入库。</view>
+</view>

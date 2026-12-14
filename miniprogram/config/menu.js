@@ -1,36 +1,25 @@
-// 【本文件说明】
-// // 默认菜单 —— 换菜单只改这一个文件。
-// dishes 数组每项可写 '菜名'（菜系自动猜）或 { name, cuisine }（显式指定）。
-// 改完必须清缓存或删掉小程序重进才会生效（初始化在 onLaunch 里，普通页面跳转不会触发）。
-/**
- * 你俩的菜单 —— 换菜单只改这一个文件
- *
- * dishes 里每一项可以是：
- *   '菜名'                      -> 菜系按菜名自动猜（见 app.js 的 guessCuisine）
- *   { name: '菜名', cuisine: 'xx' }  -> 显式指定菜系，猜不准时用这个
- *
- * 菜系可选：home 家常菜 / staple 主食 / fruit 水果 / drink 饮品 / dessert 甜品 / snack 小吃
- *
- * 注意：手机跑过一次之后，本地已经存了菜单副本，不会自动更新。
- *       改完这里，要在开发者工具点「清缓存 → 清除数据缓存」，
- *       或在手机上删除小程序重新进入，才会按新菜单重新初始化。
- */
-module.exports = {
-  dishes: [
-    // ---------- 主食 ----------
-    { name: '饺子', cuisine: 'staple' },
-    { name: '咖喱鸡肉饭', cuisine: 'staple' },
-
-    // ---------- 饮品 ----------
-    { name: '酸奶', cuisine: 'drink' },
-
-    // ---------- 家常菜 ----------
-    // 原来就有的
-    '回锅肉', '营养炖鸡', '青椒肉丝', '猪肚炖鸡', '鹌鹑蛋红烧肉',
-    '糖醋排骨', '营养炖排骨',
-    // 新加的（来自你给的两张图）
-    '糖醋里脊', '土豆炖牛肉', '肉末茄子', '虾仁蒸蛋', '可乐鸡翅',
-    '番茄牛腩', '香菇滑鸡', '红烧猪蹄', '番茄炒蛋', '番茄滑肉',
-    '肉末蒸蛋', '凉拌牛肉'
-  ]
-}
+// 新厨房双人份主料参考值，可在菜品编辑页修改。调料与包馅请另核对。
+module.exports = { dishes: [
+  {"name": "饺子", "minutes": 18, "ingredients": ["速冻饺子 400g"], "cuisine": "staple"},
+  {"name": "咖喱鸡肉饭", "minutes": 35, "ingredients": ["鸡肉 250g", "土豆 1个", "胡萝卜 1根", "咖喱块 2块", "米饭 2碗"], "cuisine": "staple"},
+  {"name": "酸奶", "minutes": 1, "ingredients": ["酸奶 2杯"], "cuisine": "drink"},
+  {"name": "回锅肉", "minutes": 40, "ingredients": ["五花肉 250g", "蒜苗 3根", "豆瓣酱 1勺"], "cuisine": "home"},
+  {"name": "营养炖鸡", "minutes": 70, "ingredients": ["鸡肉 500g", "香菇 6朵", "生姜 3片"], "cuisine": "home"},
+  {"name": "青椒肉丝", "minutes": 20, "ingredients": ["青椒 2个", "猪肉 300g"], "cuisine": "home"},
+  {"name": "猪肚炖鸡", "minutes": 95, "ingredients": ["猪肚 300g", "鸡肉 400g", "生姜 4片"], "cuisine": "home"},
+  {"name": "鹌鹑蛋红烧肉", "minutes": 70, "ingredients": ["五花肉 300g", "鹌鹑蛋 8个", "生姜 3片"], "cuisine": "home"},
+  {"name": "糖醋排骨", "minutes": 55, "ingredients": ["排骨 400g", "糖 1勺", "醋 2勺"], "cuisine": "home"},
+  {"name": "营养炖排骨", "minutes": 75, "ingredients": ["排骨 400g", "白萝卜 1根", "生姜 3片"], "cuisine": "home"},
+  {"name": "糖醋里脊", "minutes": 35, "ingredients": ["猪里脊 250g", "淀粉 2勺", "糖 1勺", "醋 2勺"], "cuisine": "home"},
+  {"name": "土豆炖牛肉", "minutes": 90, "ingredients": ["土豆 2个", "牛肉 350g", "生姜 3片"], "cuisine": "home"},
+  {"name": "肉末茄子", "minutes": 25, "ingredients": ["茄子 1根", "猪肉 100g", "蒜 2瓣"], "cuisine": "home"},
+  {"name": "虾仁蒸蛋", "minutes": 18, "ingredients": ["虾仁 150g", "鸡蛋 2个"], "cuisine": "home"},
+  {"name": "可乐鸡翅", "minutes": 30, "ingredients": ["鸡翅 8只", "可乐 300ml", "生姜 3片"], "cuisine": "home"},
+  {"name": "番茄牛腩", "minutes": 95, "ingredients": ["番茄 2个", "牛腩 350g", "生姜 3片"], "cuisine": "home"},
+  {"name": "香菇滑鸡", "minutes": 28, "ingredients": ["鸡肉 300g", "香菇 6朵", "生姜 3片"], "cuisine": "home"},
+  {"name": "红烧猪蹄", "minutes": 105, "ingredients": ["猪蹄 500g", "生姜 3片", "冰糖 15g"], "cuisine": "home"},
+  {"name": "番茄炒蛋", "minutes": 12, "ingredients": ["番茄 2个", "鸡蛋 3个"], "cuisine": "home"},
+  {"name": "番茄滑肉", "minutes": 25, "ingredients": ["番茄 2个", "猪肉 200g", "淀粉 1勺"], "cuisine": "home"},
+  {"name": "肉末蒸蛋", "minutes": 22, "ingredients": ["猪肉 100g", "鸡蛋 3个"], "cuisine": "home"},
+  {"name": "凉拌牛肉", "minutes": 15, "ingredients": ["熟牛肉 200g", "黄瓜 1根", "蒜 2瓣"], "cuisine": "home"}
+] }

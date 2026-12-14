@@ -361,3 +361,17 @@
 .order-cook-note { border-top:1rpx solid #eee; padding:13rpx 0; }
 .order-cook-note-title { color:var(--brand); font-size:25rpx; font-weight:700; }
 .order-cook-note-body { margin-top:8rpx; white-space:pre-wrap; word-break:break-word; font-size:27rpx; line-height:1.5; }
+
+
+/* 2.0 今日饭桌 */
+.container {background:var(--paper);color:var(--ink);}
+.date-section {background:linear-gradient(180deg,var(--brand-top),var(--paper));color:var(--ink);}
+.date-picker-wrap,.date-text,.date-label,.date-actions,.date-section .back-today-btn {color:var(--ink);text-shadow:none;}
+.date-section .back-today-btn {background:#fffaf4;border:1rpx solid var(--edge);}
+.container .tabs {background:var(--paper);box-shadow:none;border-bottom:2rpx solid var(--edge);}
+.tabs .tab-active {font-weight:700;color:var(--brand);}
+.container .section-card {box-shadow:none;border:1rpx solid var(--edge);border-radius:28rpx;margin:24rpx 26rpx;background:#fffefa;}
+.container .section-title,.dish-info .dish-name {color:var(--ink);}
+.dish-row .confirmed-badge {color:var(--leaf);background:#e8f2e9;border-radius:14rpx;}
+.confirm-wrap .confirm-btn {background:var(--brand);border-radius:22rpx;}
+.confirm-wrap .confirm-btn[disabled] {background:#efe0d2;color:#765844;}

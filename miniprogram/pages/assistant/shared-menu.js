@@ -162,7 +162,7 @@ const methods = {
     if (!canUse(this) || this.data.sharedMenuBusy) return
     if (option && this.data.sharedMenuOptions.some((item) => item.id === option)) this.setData({ sharedMenuActiveOptionId: option })
     if (Array.isArray(dishes) && dishes.length && typeof this.openIngredientsForDishes === 'function') {
-      return this.openIngredientsForDishes(dishes)
+      return this.openIngredientsForDishes(dishes,{origin:'shared',mealType:'dinner'})
     }
   },
   openSharedMenuSwap(event) {
@@ -268,7 +268,7 @@ const methods = {
     this.setData({
       ...saveEditor, sharedMenuSaveSource: { mealType: meal, label: mealLabels[meal] },
       toolsOpen: true, savedMealsOpen: true, savedMealsError: ''
-    })
+    }, () => this.scrollToKitchen('#assistant-saved-meals'))
     if (!this.data.savedMealsDate) return this.loadSavedMeals()
   },
   typeSharedMenuSaveName(event) {

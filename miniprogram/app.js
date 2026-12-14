@@ -3,9 +3,11 @@ const CLOUD_ENV_ID = ''
 const MENU = require('./config/menu.js')
 const dishPhotos = require('./config/dish-photos.js')
 const kitchenDb = require('./services/kitchen-db.js')
-const scopedKeys = ['dishes', 'orders', 'pendingDeletions', 'shoppingPicked', 'assistantSmartMode']
+const scopedKeys = ['dishes', 'orders', 'pendingDeletions', 'shoppingPicked', 'cookTimers', 'assistantSmartMode']
 
+const food = require('./utils/food')
 App({
+  food,
   onLaunch: function () {
     this._sessionVersion = 0
     this.globalData = {
@@ -528,6 +530,8 @@ App({
         name: name,
         cuisine: cuisine,
         price: 0,
+        minutes: typeof item === 'object' ? item.minutes || 0 : 0,
+        ingredients: typeof item === 'object' && Array.isArray(item.ingredients) ? item.ingredients.slice() : [],
         imageFileId: '',
         description: '',
         isActive: true,

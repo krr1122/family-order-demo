@@ -18,7 +18,7 @@ Page({
       { key: 'dessert', name: '甜品' },
       { key: 'snack', name: '小吃' }
     ],
-    price: '',
+    price: '', minutes: '',
     description: '',
     ingredientsText: '',
     imageFileId: '',
@@ -60,7 +60,7 @@ Page({
       assistantDraft: true,
       name: dish.name,
       cuisine: dish.cuisine,
-      ingredientsText: dish.ingredients.join('\n'),
+      ingredientsText: dish.ingredients.map(x=>app.food?app.food.line(x):x).join('\n'),
       description: dish.description
     })
   },
@@ -85,7 +85,8 @@ Page({
       this.setData({
         name: d.name || '', cuisine: d.cuisine || app.guessCuisine(d.name),
         price: d.price ? String(d.price) : '', description: d.description || '',
-        ingredientsText: (d.ingredients || []).join('\n'),
+        minutes: d.minutes ? String(d.minutes) : '',
+        ingredientsText: (d.ingredients || []).map(x=>app.food?app.food.line(x):x).join('\n'),
         imageBase64: d.imageBase64 || '', imageFileId: d.imageFileId || '',
         displayImage: view.displayImage
       })
@@ -106,6 +107,17 @@ Page({
     this.setData({ name: e.detail.value })
   },
 
+  onMinutesInput(e) { this.setData({ minutes: e.detail.value }) },
+  fillRecipeDefaults(){
+    const defaults=app.globalData.defaultDishes
+    const recipe=defaults && defaults.dishes.find(d=>d.name===this.data.name.trim())
+    if(!recipe)return wx.showToast({title:'没有同名参考菜，请手动填写',icon:'none'})
+    const patch={}
+    if(!this.data.ingredientsText.trim())patch.ingredientsText=recipe.ingredients.join('\n')
+    if(!this.data.minutes)patch.minutes=String(recipe.minutes)
+    this.setData(patch)
+    wx.showToast({title:Object.keys(patch).length?'请核对后再保存':'仅补充空白字段',icon:'none'})
+  },
   onPriceInput(e) {
     this.setData({ price: e.detail.value })
   },
@@ -248,6 +260,11 @@ Page({
       return
     }
 
+    const duration=String(this.data.minutes||'').trim()
+    if(duration && (!/^[1-9]\d{0,3}$/.test(duration)||Number(duration)>1440)){
+      wx.showToast({title:'用时请填 1 至 1440 的整数',icon:'none'})
+      return
+    }
     this.setData({ saving: true })
 
     // 1. 如果有新选择的本地图片，先上传到云存储获取 fileID
@@ -285,7 +302,7 @@ Page({
 
     var dishData = {
       name: name.trim(),
-      price: parseFloat(this.data.price) || 0,
+      price: parseFloat(this.data.price) || 0, minutes: Number(duration),
       description: this.data.description || '',
       imageBase64: imageBase64,
       imageFileId: imageFileIdForCheck,
@@ -392,7 +409,7 @@ Page({
       try {
         var cloudData = {
           name: dishData.name,
-          price: dishData.price,
+          price: dishData.price, minutes: dishData.minutes || 0,
           description: dishData.description,
           ingredients: dishData.ingredients || [],
           cuisine: dishData.cuisine || 'home',
@@ -436,7 +453,7 @@ Page({
       try {
         var cloudData = {
           name: dishData.name,
-          price: dishData.price,
+          price: dishData.price, minutes: dishData.minutes || 0,
           description: dishData.description,
           ingredients: dishData.ingredients || [],
           cuisine: dishData.cuisine || 'home',
@@ -461,6 +478,7 @@ Page({
       if (localDishes[i]._id === id) {
         localDishes[i].name = dishData.name
         localDishes[i].price = dishData.price
+        localDishes[i].minutes = dishData.minutes || 0
         localDishes[i].description = dishData.description
         localDishes[i].ingredients = dishData.ingredients || []
         localDishes[i].cuisine = dishData.cuisine || 'home'

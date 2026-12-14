@@ -73,6 +73,10 @@ Page({
 
   onShow() {
     if (!app.canEnterKitchen()) return
+    if (app.globalData.menuMeal) {
+      this._mealTarget=app.globalData.menuMeal
+      app.globalData.menuMeal=null
+    }
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({ selected: 0 })
     }
@@ -283,7 +287,8 @@ Page({
     this.setData({
       showDatePicker: true,
       pickerDate: today,
-      pickerMeal: 'breakfast',
+      pickerMeal: this._mealTarget && this._mealTarget.session===app._sessionVersion &&
+        this._mealTarget.date===today && this._mealTarget.meal==='dinner' ? 'dinner' : 'breakfast',
       pendingDish: { dishId: dishId, name: dishName, price: dishPrice }
     })
   },

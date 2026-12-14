@@ -1,38 +1,53 @@
-<view class="assistant-page">
-  <view class="assistant-head">
-    <view class="assistant-path">一二布布厨房 / 布布小助手</view>
-    <view class="assistant-title">布布小助手</view>
-    <view class="assistant-sub">你们俩的厨房管家，管饭也管碎碎念。</view>
+<template name="reply-part">
+  <view wx:if="{{part.kind === 'code'}}" class="assistant-code-block">
+    <view class="assistant-code-head">
+      <text>{{part.language}}</text>
+      <button class="assistant-code-copy" data-id="{{messageId}}" data-part="{{part.index}}" bindtap="copyReplyCode" aria-label="复制{{part.language}}代码">
+        <text class="assistant-button-label">复制</text>
+      </button>
+    </view>
+    <text class="assistant-code" user-select="{{true}}">{{part.text}}</text>
   </view>
+  <text wx:else class="assistant-reply-text" user-select="{{true}}">{{part.text}}</text>
+</template>
 
-  <view wx:if="{{!paired}}" class="assistant-panel">
+<view class="assistant-page">
+  <view class="assistant-navbar" style="padding-top:{{navTop}}px;">
+    <view class="assistant-navbar-row" style="height:{{navHeight}}px;padding-inline:{{navSide}}px;">
+      <button class="assistant-navbar-back" bindtap="backFromAssistant" aria-label="返回">
+        <view class="assistant-navbar-arrow" aria-hidden="true"/>
+      </button>
+      <text class="assistant-navbar-title">{{fridgeOnly ? '双人冰箱' : '布布小管家'}}</text>
+    </view>
+  </view>
+  <view class="assistant-head">一二布布厨房 · 2.0.0</view>
+
+  <view wx:if="{{fridgeOnly && paired}}" class="tb fridge-page">
+    <include src="./fridge.wxml"/>
+  </view>
+  <block wx:if="{{!fridgeOnly}}"><include src="./table.wxml"/></block>
+  <view wx:if="{{!paired && (!localTable || fridgeOnly)}}" class="assistant-panel assistant-binding">
     <view class="assistant-panel-title">先绑定情侣身份</view>
     <view class="assistant-help">布布根据你们自己的菜单和记录帮忙。绑定后才可以使用。</view>
     <button class="assistant-primary" bindtap="goCouple">去绑定</button>
   </view>
-  <block wx:else>
+  <block wx:elif="{{paired && !fridgeOnly}}">
     <include src="./kitchen-overview.wxml"/>
     <button class="tools-disclosure" bindtap="toggleTools" disabled="{{busy || sharedMenuBusy || cookNotesBusy || ingredientsBusy}}" aria-expanded="{{toolsOpen}}">
       <text class="tools-label">厨房工具</text>
-      <text class="tools-disclosure-action">{{toolsOpen ? '收起 ↑' : '展开 ↓'}}</text>
+      <view class="assistant-chevron {{toolsOpen ? 'assistant-chevron-up' : ''}}" aria-hidden="true"/>
     </button>
     <block wx:if="{{toolsOpen}}">
-      <view class="assistant-panel kitchen-tools">
-        <view class="assistant-panel-top">
-          <view class="assistant-panel-title">两个人的厨房</view>
-          <text class="assistant-pill">不耗模型额度</text>
-        </view>
-        <view class="kitchen-tool-buttons">
-          <button class="kitchen-tool kitchen-tool-primary" bindtap="openSharedMenu" disabled="{{busy}}">今晚吃什么？</button>
-          <button class="kitchen-tool" bindtap="openIngredients" disabled="{{busy}}">缺啥就买啥</button>
-          <button class="kitchen-tool" bindtap="openCookNotes" disabled="{{busy}}">上次怎么做</button>
-          <button class="kitchen-tool" bindtap="openSavedMeals" disabled="{{busy}}">收藏的搭配</button>
-        </view>
+      <view class="kitchen-tool-buttons">
+        <button class="kitchen-tool" bindtap="openSharedMenu" disabled="{{busy}}"><text>今晚吃什么？</text><text aria-hidden="true">›</text></button>
+        <button class="kitchen-tool" bindtap="openIngredients" disabled="{{busy}}"><text>缺啥就买啥</text><text aria-hidden="true">›</text></button>
+        <button class="kitchen-tool" bindtap="openCookNotes" disabled="{{busy}}"><text>上次怎么做</text><text aria-hidden="true">›</text></button>
+        <button class="kitchen-tool" bindtap="openSavedMeals" disabled="{{busy}}"><text>收藏的搭配</text><text aria-hidden="true">›</text></button>
       </view>
       <include src="./shared-menu.wxml"/>
       <include src="./cook-notes.wxml"/>
       <include src="./ingredients.wxml"/>
-      <view class="assistant-panel model-panel">
+      <view class="model-panel">
         <view class="assistant-panel-top">
           <view class="assistant-panel-title">回答模式</view>
           <text class="assistant-pill">{{modelConsent && modelAvailable ? '聪明模式' : '厨房规则'}}</text>
@@ -45,33 +60,44 @@
         <view class="model-switch-row">
           <button class="assistant-secondary model-switch-button" bindtap="toggleModel"
             disabled="{{!modelAvailable || !!busy}}" aria-pressed="{{modelConsent && modelAvailable}}">
-            <text class="assistant-button-label">{{modelConsent && modelAvailable ? '关闭聪明模式' : '开启布布小助手聪明模式'}}</text>
+            <text class="assistant-button-label">{{modelConsent && modelAvailable ? '关闭聪明模式' : '开启布布小管家聪明模式'}}</text>
           </button>
           <text wx:if="{{modelAvailable}}" class="model-status {{modelConsent ? 'model-status-on' : ''}}" role="status">{{modelConsent ? '已开启' : '已关闭'}}</text>
           <text wx:else class="model-status model-status-muted" role="status">{{modelInfo === 'checking' ? '检查中' : modelInfo === 'error' ? '暂不可用' : '未配置'}}</text>
         </view>
       </view>
     </block>
-    <view class="assistant-panel">
-      <view class="assistant-panel-title">可以这样问</view>
-      <view class="examples">
-        <button wx:for="{{examples}}" wx:key="*this" class="assistant-example" data-text="{{item}}" bindtap="pickExample" disabled="{{busy}}"><text class="assistant-button-label">{{item}}</text></button>
-      </view>
-    </view>
-
-    <view class="assistant-panel conversation">
+    <view class="conversation">
       <view class="assistant-panel-top">
         <view class="assistant-panel-title">厨房对话</view>
-        <text class="assistant-pill neutral">{{modelAvailable ? (modelConsent ? '聪明模式' : '厨房规则') : '不长期保存'}}</text>
-      </view>
-      <scroll-view class="assistant-transcript {{messages.length > 4 ? 'assistant-transcript-fixed' : ''}}" scroll-y="true" scroll-into-view="{{scrollTarget}}">
-        <view wx:if="{{!messages.length}}" class="assistant-help intro">我是布布小助手，你们俩的厨房管家。想知道谁做饭、今晚吃啥，直接问我。真要动订单，我先给你看。</view>
-        <view wx:for="{{messages}}" wx:key="id" class="assistant-row {{item.side === 'user' ? 'assistant-row-me' : ''}}" id="{{item.id}}">
-          <text class="assistant-byline">{{item.side === 'user' ? '我' : item.usedModel ? '布布小助手 · 聪明模式' : '布布小助手'}}</text>
-          <view class="assistant-bubble">{{item.text}}</view>
+        <view class="assistant-mode">
+          <view wx:if="{{modelAvailable && modelConsent}}" class="assistant-mode-dot" aria-hidden="true"/>
+          <text>{{modelAvailable ? (modelConsent ? '聪明模式' : '厨房规则') : '不长期保存'}}</text>
         </view>
-      </scroll-view>
-      <view wx:if="{{busy === 'chat'}}" class="assistant-help" role="status">布布小助手正在想怎么回你…</view>
+      </view>
+      <button class="assistant-examples-toggle" bindtap="toggleExamples" aria-expanded="{{examplesOpen}}">
+        <text class="assistant-button-label">可以这样问</text><view class="assistant-chevron {{examplesOpen ? 'assistant-chevron-up' : ''}}" aria-hidden="true"/>
+      </button>
+      <view wx:if="{{examplesOpen}}" class="examples">
+        <button wx:for="{{examples}}" wx:key="*this" class="assistant-example" data-text="{{item}}" bindtap="pickExample" disabled="{{busy}}"><text class="assistant-button-label">{{item}}</text></button>
+      </view>
+      <view class="assistant-transcript">
+        <view wx:if="{{!messages.length}}" class="assistant-help intro">我是布布小管家，你们俩的厨房管家。说“帮我配一桌”，我会按口味、时间和家里现有的食材来选。想知道谁做饭、今晚吃啥，直接问我。真要动订单，我先给你看。</view>
+        <view wx:for="{{messages}}" wx:key="id" class="assistant-row {{item.side === 'user' ? 'assistant-row-me' : ''}}" id="{{item.id}}">
+          <view wx:if="{{item.side === 'user'}}" class="assistant-user-message">{{item.text}}</view>
+          <block wx:else>
+            <text class="assistant-byline">布布</text>
+            <block wx:for="{{item.parts}}" wx:for-item="part" wx:key="index">
+              <template wx:if="{{!part.folded || item.codeExpanded}}" is="reply-part" data="{{part, messageId: item.id}}"/>
+            </block>
+            <button wx:if="{{item.moreCodeCount}}" class="assistant-code-toggle" bindtap="toggleReplyCode" data-id="{{item.id}}" aria-expanded="{{item.codeExpanded}}">
+              <view class="assistant-chevron {{item.codeExpanded ? 'assistant-chevron-up' : ''}}" aria-hidden="true"/>
+              <text class="assistant-button-label">{{item.codeExpanded ? '收起另外 ' : '展开另外 '}}{{item.moreCodeCount}} 段代码</text>
+            </button>
+          </block>
+        </view>
+      </view>
+      <view wx:if="{{busy === 'chat'}}" class="assistant-help" role="status">布布小管家正在想怎么回你…</view>
 
       <view wx:if="{{menuSearch.length || showMenuRecommendations || assistantDishDraft || showKitchenSources}}" id="assistant-web-result">
         <include src="./kitchen-web.wxml"/>
@@ -92,21 +118,26 @@
         </view>
       </view>
     </view>
-    <view wx:if="{{cancelChoices.length && !showCancelPicker}}" class="assistant-panel"><button class="assistant-secondary" bindtap="openCancelSelection" disabled="{{busy}}">重新打开取消选择</button></view>
-    <view class="assistant-panel composer">
+    <view wx:if="{{cancelChoices.length && !showCancelPicker}}" class="assistant-cancel-entry"><button class="assistant-secondary order-action" bindtap="openCancelSelection" disabled="{{busy}}"><text class="assistant-button-label">重新打开取消选择</text></button></view>
+    <view id="assistant-composer" class="composer">
       <view class="composer-meal">
-        <text class="composer-meal-label">默认餐次</text>
-        <view class="composer-meal-options" aria-label="默认餐次">
+        <text class="composer-meal-label">点单默认餐次</text>
+        <view class="composer-meal-options" aria-label="点单默认餐次">
           <button class="composer-meal-button {{mealType === 'breakfast' ? 'meal-active' : ''}}" data-meal="breakfast" bindtap="pickMeal" disabled="{{busy}}" aria-pressed="{{mealType === 'breakfast'}}"><text class="assistant-button-label">午餐</text></button>
           <button class="composer-meal-button {{mealType === 'dinner' ? 'meal-active' : ''}}" data-meal="dinner" bindtap="pickMeal" disabled="{{busy}}" aria-pressed="{{mealType === 'dinner'}}"><text class="assistant-button-label">晚餐</text></button>
         </view>
       </view>
-      <textarea class="assistant-input" value="{{draft}}" placeholder="例如：我中午想吃番茄炒蛋" maxlength="300" bindinput="typeDraft" disabled="{{busy}}"/>
-      <view wx:if="{{error}}" class="assistant-error" role="alert">{{error}}</view>
-      <view class="assistant-panel-top send-row">
-        <text class="assistant-help">{{draft.length}} / 300</text>
-        <button class="assistant-primary send" bindtap="send" loading="{{busy === 'chat'}}" disabled="{{busy || sharedMenuBusy || !draft || modelInfo === 'checking'}}">发送 ↗</button>
+      <include src="./media.wxml"/>
+      <view class="send-row">
+        <textarea class="assistant-input" value="{{draft}}" placeholder="问布布，或说想吃什么" maxlength="300"
+          auto-height="{{true}}" adjust-position="{{true}}" cursor-spacing="24" show-confirm-bar="{{false}}"
+          bindinput="typeDraft" disabled="{{busy}}" aria-label="给布布发消息"/>
+        <button class="assistant-primary send" bindtap="send" loading="{{busy === 'chat'}}" disabled="{{busy || sharedMenuBusy || !draft || modelInfo === 'checking'}}">
+          <text class="assistant-button-label">发送<text wx:if="{{busy !== 'chat'}}" aria-hidden="true"> ↑</text></text>
+        </button>
       </view>
+      <view wx:if="{{draft.length >= 260}}" class="composer-count">{{draft.length}} / 300</view>
+      <view wx:if="{{error}}" class="assistant-error" role="alert">{{error}}</view>
     </view>
     <view wx:if="{{showCancelPicker}}" class="assistant-overlay" bindtap="hideCancelSelection">
       <view class="assistant-modal" role="dialog" aria-label="选择要取消的订单" catchtap="keepModal">

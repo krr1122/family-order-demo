@@ -1,0 +1,29 @@
+page{background:#f8f5ef;color:#422f21;font-size:29rpx;line-height:1.5}
+.wb{padding:24rpx 28rpx calc(56rpx + env(safe-area-inset-bottom));word-break:break-all}
+.wb-banner{background:#356651;color:#fffdf8;border-radius:32rpx;padding:20rpx 32rpx 30rpx;font-size:26rpx}
+.wb-top,.wb-actions,.wb-line{display:flex;gap:18rpx;align-items:center;justify-content:space-between}
+.wb-caption{color:#dfebd9;font-size:24rpx;letter-spacing:2rpx}
+.wb-heading{font-size:43rpx;font-weight:700;margin-top:8rpx}
+.wb-chef{width:134rpx;height:140rpx}
+.wb-card{background:#fffefa;border:2rpx solid #e9dfcf;padding:28rpx;border-radius:28rpx;margin-top:24rpx}
+.wb-title{font-size:34rpx;font-weight:700}
+.wb-sub,.wb-warn{color:#766253;font-size:25rpx;line-height:1.6;margin:8rpx 0}
+.wb-feedback{color:#295335;font-size:26rpx;padding:20rpx 24rpx;margin-top:18rpx;background:#e7f0e6;border-radius:18rpx}
+.wb-warn{color:#a34822}.wb-feedback.wb-warn{background:#fdecdc;margin-top:18rpx}
+.wb-line{padding:22rpx 0;border-top:2rpx dashed #eadfcf}
+.wb-grow{flex:1;min-width:0}.wb-line .wb-sub{margin:0}
+.wb-check{width:40rpx;height:40rpx;line-height:40rpx;border-radius:14rpx;border:2rpx solid #b8c8bc;text-align:center;color:white;flex-shrink:0}
+.wb-on{background:#356651;border-color:#356651}.wb-done .wb-grow{color:#837b72;text-decoration:line-through}
+.wb button{font-weight:600;font-size:27rpx;line-height:1.5;margin:18rpx 0 0;padding:21rpx 12rpx;width:100%;border-radius:22rpx;background:#f3eadc;color:#68412e}
+.wb button::after{border:0}.wb-actions button{flex:1}.wb button.wb-primary{background:#356651;color:white}
+.wb button.wb-small,.wb button.wb-refresh{width:auto;font-size:25rpx;margin:0;padding:16rpx 22rpx;flex-shrink:0}
+.wb button.wb-refresh{color:#fff;background:#4b7965;margin:12rpx 0}.wb button[disabled]{opacity:.5}
+.wb-foot{padding:15rpx}
+
+
+/* 2.0 今日饭桌 */
+page {background:#fff8ef;}
+.wb .wb-card {border:1rpx solid var(--edge);box-shadow:none;background:#fffefa;border-radius:26rpx;}
+.wb .wb-banner {background:var(--leaf);border-radius:28rpx;}
+.wb .wb-line {border-color:var(--edge);}
+.wb .wb-title {color:var(--ink);}

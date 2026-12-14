@@ -4,6 +4,7 @@ const test = require('node:test')
 const fs = require('node:fs')
 const vm = require('node:vm')
 const path = require('node:path')
+const assistantDir = path.join(__dirname, '../miniprogram/pages/assistant')
 
 const me = { paired: true, pairId: 'private-pair', memberId: 'cook' }
 const preview = { kind: 'add', date: '2026-12-02', mealType: 'dinner', dishes: [{ id: 'd1', name: '番茄炒蛋' }], token: 'a-token' }
@@ -14,7 +15,7 @@ const cancels = [
 const tap = (dataset) => ({ currentTarget: { dataset } })
 const type = (value) => ({ detail: { value } })
 
-function harness(handlers = {}, account = me, timers = { setTimeout, clearTimeout }) {
+function harness(handlers = {}, account = me, timers = { setTimeout, clearTimeout }, ui = {}) {
   const app = {
     globalData: {},
     getAccount: () => account,
@@ -29,24 +30,110 @@ function harness(handlers = {}, account = me, timers = { setTimeout, clearTimeou
       return handlers[payload.op] ? handlers[payload.op](payload) : { modelAvailable: false }
     }
   }
-  const calls = [], cache = [], modals = [], navigation = [], scroll = []
+  const calls = [], cache = [], modals = [], navigation = [], scroll = [], clipboard = []
   let page
   const wx = { showModal: modal => modals.push(modal), navigateTo(options) { navigation.push(options.url); if (options.success) options.success() }, switchTab() {},
-    pageScrollTo: options => scroll.push(options.selector) }
-  const file = path.join(__dirname, '../miniprogram/pages/assistant/assistant.js')
+    pageScrollTo: options => scroll.push(options.selector), setClipboardData: ({ data }) => clipboard.push(data), ...ui }
+  const file = path.join(assistantDir, 'assistant.js')
   vm.runInNewContext(fs.readFileSync(file, 'utf8'), {
     Page: value => { page = value }, getApp: () => app,
     require: name => {
       const mixin = path.resolve(path.dirname(file), name + '.js')
       let result = { exports: {} }
-      vm.runInNewContext(fs.readFileSync(mixin, 'utf8'), { module: result, getApp: () => app, require, wx, ...timers }, { filename: mixin })
+      vm.runInNewContext(fs.readFileSync(mixin, 'utf8'), { module: result, getApp: () => app, require: require("node:module").createRequire(mixin), wx, ...timers }, { filename: mixin })
       return result.exports
     },
     wx
   }, { filename: file })
   page.setData = (data, done) => { Object.assign(page.data, data); if (done) done() }
-  return { page, calls, modals, cache, app, navigation, scroll }
+  return { page, calls, modals, cache, app, navigation, scroll, clipboard }
 }
+
+test('助手使用独立的奶油色窗口和自定义标题，按微信胶囊位置留空', () => {
+  const settings = JSON.parse(fs.readFileSync(path.join(assistantDir, 'assistant.json'), 'utf8'))
+  assert.equal(settings.navigationStyle, 'custom')
+  assert.equal(settings.backgroundColor, '#fffaf3')
+  assert.equal(settings.backgroundColorBottom, settings.backgroundColor)
+
+  const { page } = harness({}, me, undefined, {
+    getWindowInfo: () => ({ windowWidth: 375, statusBarHeight: 24 }),
+    getMenuButtonBoundingClientRect: () => ({ top: 32, left: 280, height: 32 })
+  })
+  page.onLoad()
+  assert.equal(page.data.navTop, 24)
+  assert.equal(page.data.navHeight, 48)
+  assert.ok(page.data.navSide >= 95)
+})
+
+test('助手返回上一页，直达页面时可以回厨房首页', () => {
+  let back
+  const { page } = harness({}, me, undefined, { navigateBack: options => { back = options } })
+  page.backFromAssistant()
+  assert.ok(back)
+  let home
+  const standalone = harness({}, me, undefined, {
+    navigateBack: options => options.fail(),
+    reLaunch: options => { home = options.url }
+  })
+  standalone.page.backFromAssistant()
+  assert.equal(home, '/pages/home/home')
+})
+
+test('今日厨房首次加载，收起保留日期，再展开复用已读数据', async () => {
+  const { page, calls } = harness({
+    kitchenOverview: () => ({
+      date: '2026-12-03', cookName: '布布',
+      meals: [{ mealType: 'dinner', confirmedDishes: [{ id: 'one', name: '可乐鸡翅' }], draftOrders: [] }],
+      missingIngredients: ['鸡翅中 10个', '可乐 1罐', '白萝卜 400克', '姜 3片'], unknownDishes: ['青椒肉丝']
+    })
+  })
+  await page.onShow()
+  await page.onReady()
+  assert.equal(page.data.overviewMode, 'today')
+  assert.equal(page.data.overviewToday.dateLabel, '12月3日 · 周四')
+  assert.equal(page.data.overviewToday.meals[0].confirmedDishes[0].name, '可乐鸡翅')
+  assert.equal(page.data.overviewToday.missingSummary, '鸡翅中 10个、可乐 1罐、白萝卜 400克等')
+  assert.equal(page.data.overviewToday.unknownCount, 1)
+  page.toggleKitchenOverview()
+  assert.equal(page.data.overviewExpanded, false)
+  assert.equal(page.data.overviewMode, 'today')
+  await page.toggleKitchenOverview()
+  assert.equal(page.data.overviewExpanded, true)
+  assert.equal(calls.filter(call => call.action === 'kitchenOverview').length, 1)
+})
+
+test('代码回复区保留普通文字和原始缩进，三段示例可展开和逐段复制', async () => {
+  const code = ['  console.log("Hello, World!");', '#include <stdio.h>\n\nint main(void) {\n    return 0;\n}', 'public class Hello {}']
+  const fence = String.fromCharCode(96).repeat(3)
+  const reply = '好呀，给你三个例子。\n\n' +
+    [fence + 'javascript\n' + code[0] + '\n' + fence, '2. C\n' + code[1], '3. Java\n' + code[2]].join('\n\n')
+  const { page, clipboard, scroll } = harness({ chat: () => ({ reply, usedModel: true }) })
+  await page.onShow()
+  page.typeDraft(type('给我三个代码例子'))
+  await page.send()
+  const message = page.data.messages.at(-1)
+  assert.equal(message.parts[0].text, '好呀，给你三个例子。')
+  assert.equal(message.parts.filter(part => part.kind === 'code').map(part => part.text).join('|'), code.join('|'))
+  assert.equal(message.moreCodeCount, 2)
+  assert.equal(message.codeExpanded, false)
+  page.toggleReplyCode(tap({ id: message.id }))
+  assert.equal(page.data.messages.at(-1).codeExpanded, true)
+  page.copyReplyCode(tap({ id: message.id, part: 2 }))
+  assert.deepEqual(clipboard, [code[1]])
+  assert.equal(scroll.at(-1), '#' + message.id)
+})
+
+test('普通编号段落和未闭合的代码围栏仍完整显示文字', async () => {
+  const reply = '1. Java\n先安装开发环境。\n\n' + String.fromCharCode(96).repeat(3) + 'js\nconsole.log(1)'
+  const { page } = harness({ chat: () => ({ reply }) })
+  await page.onShow()
+  page.typeDraft(type('怎么开始'))
+  await page.send()
+  const message = page.data.messages.at(-1)
+  assert.equal(message.parts.length, 1)
+  assert.equal(message.parts[0].kind, 'text')
+  assert.equal(message.parts[0].text, reply)
+})
 
 test('未绑定无法使用，没有模型配置时使用厨房规则', async () => {
   const a = harness({}, { paired: false })
@@ -451,7 +538,7 @@ test('厨房安排和排行问法打开本地数据卡片', async () => {
   await page.send()
   assert.deepEqual(calls.at(-1), { action: 'kitchenOverview', op: 'today' })
   assert.equal(page.data.overviewToday.cookName, '布布')
-  assert.equal(page.data.overviewToday.meals[0].confirmedLabel, '番茄炒蛋')
+  assert.equal(page.data.overviewToday.meals[0].confirmedDishes[0].name, '番茄炒蛋')
   page.typeDraft(type('最近点得最多的是哪道菜？'))
   await page.send()
   assert.deepEqual(calls.at(-1), { action: 'kitchenOverview', op: 'ranking' })

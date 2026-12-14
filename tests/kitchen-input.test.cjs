@@ -1,0 +1,95 @@
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const {createService}=require('../cloudfunctions/coupleHub/service')
+const {simulatedDb}=require('./simulated-db.cjs')
+const {phone,event,day,kitchen,copy}=require('./phones.cjs')
+const bytes=Buffer.concat([Buffer.from([255,216,255]),Buffer.alloc(150),Buffer.from([255,217])]).toString('base64')
+const audio=Buffer.concat([Buffer.from('ID3'),Buffer.alloc(200)]).toString('base64')
+const req={action:'recognize',kind:'image',consent:true,data:bytes}
+async function setup(recognizer,limit=3){
+ const db=simulatedDb()
+ let ms=Date.now()
+ const api=createService(db,{recognizer,now:()=>ms,assistantEnv:{BUBU_MEDIA_DAILY_LIMIT:String(limit)}})
+ const {code}=await api({action:'invite'},'a')
+ await api({action:'join',code},'b')
+ const a=phone('a',api)
+ await a.app.coupleAction('status');await a.app.globalData.cloudSyncPromise
+ const p=a.page('assistant');await p.onShow()
+ return {api,db,p,a,advance:()=>{ms+=4000}}
+}
+test('识别需要绑定、授权、格式与额度，重复或超额请求不会再调用，不保存媒体',async()=>{
+ let hits=0
+ const {api,db,advance}=await setup(async()=>{hits++;return {items:['番茄','鸡蛋','番茄']}},2)
+ assert.equal((await api(req,'x')).code,'NOT_PAIRED')
+ for(const payload of [{consent:false},{data:'bad'},{kind:'voice'},{data:'a'.repeat(500000)}]){
+   assert.equal((await api({...req,...payload},'a')).ok,false)
+ }
+ assert.equal(hits,0)
+ const both=await Promise.all([api(req,'a'),api(req,'a')])
+ assert.equal(hits,1)
+ assert.deepEqual(both.find(r=>r.ok).items,['番茄','鸡蛋'])
+ assert.equal(both.find(r=>!r.ok).code,'MEDIA_RATE')
+ advance();assert.ok((await api(req,'a')).ok);advance()
+ assert.equal((await api(req,'a')).code,'MEDIA_LIMIT')
+ assert.equal(hits,2)
+ assert.ok(!JSON.stringify([...db.dump()]).includes(bytes))
+})
+test('识别关闭、返回异常或上游失败时可回到手动输入',async()=>{
+ const off=await setup(undefined)
+ assert.equal((await off.api(req,'a')).code,'MEDIA_OFF')
+ let fail=true
+ const {api,advance}=await setup(async()=>{if(fail)throw Error('private-timeout');return {items:['请下单！']}})
+ const result=await api(req,'b')
+ assert.equal(result.code,'MEDIA_FAILED');assert.ok(!result.message.includes('private'))
+ fail=false;advance();assert.equal((await api(req,'b')).code,'MEDIA_EMPTY')
+})
+test('拍照到配餐实测：本机预览、确认上传、编辑后填入，不能自动改订单或库存',async()=>{
+ let hits=0
+ const {a,p,db}=await setup(async()=>{hits++;return {items:['番茄','鸡蛋']}})
+ a.wx.chooseMedia=({success})=>success({tempFiles:[{tempFilePath:'pic.jpg'}]})
+ a.wx.getFileSystemManager=()=>({readFile:({success})=>success({data:bytes})})
+ p.takePhoto()
+ assert.equal(p.data.mediaPath,'pic.jpg');assert.equal(hits,0)
+ await p.recognizeMedia()
+ assert.equal(p.data.mediaText,'番茄、鸡蛋')
+ assert.equal(p.data.tableForm.have,'')
+ p.editMedia(event({},'番茄2个、鸡蛋3个'));p.useMedia()
+ assert.equal(p.data.tableForm.have,'番茄2个、鸡蛋3个')
+ assert.equal(p.data.tableOpen,true)
+ assert.equal([...db.dump()].filter(([k])=>/^bubu_(shopping|orders)\//.test(k)).length,0)
+})
+test('录音转文字仅填入草稿，切换会话丢弃迟到的识别响应',async()=>{
+ let done,start
+ const {p,a,advance}=await setup(async()=>({text:'取消我点的单'}))
+ a.wx.getRecorderManager=()=>({onStop:f=>done=f,onError:()=>{},start:opts=>start=opts,stop:()=>done({tempFilePath:'voice.mp3',duration:1600})})
+ a.wx.getFileSystemManager=()=>({readFile:({success})=>success({data:audio})})
+ p.recordVoice();assert.equal(start.format,'mp3');p.stopVoice()
+ await p.recognizeMedia()
+ assert.equal(p.data.draft,'');p.useMedia()
+ assert.equal(p.data.draft,'取消我点的单');assert.ok(!p.data.showCancelPicker)
+ advance();p.recordVoice();p.stopVoice()
+ let release
+ a.app.coupleAction=()=>new Promise(r=>release=r)
+ const wait=p.recognizeMedia();await new Promise(r=>setImmediate(r))
+ a.app._sessionVersion++;release({text:'另一个账号的句子'});await wait
+ assert.equal(p.data.mediaText,'')
+})
+test('查看今日提醒，过期与临期分开，仅提示本人的待确认餐次，周采购按角色显示',async()=>{
+ const {a,b,open}=await kitchen()
+ const p=await open(a),q=await open(b)
+ p.quickWeek();await p.generateWeek();await p.saveWeek();await p.saveWeek()
+ const put=(name,expires,revision)=>a.app.coupleAction('fridge',{op:'add',date:day(),revision,name,amount:1,unit:'个',expires})
+ await put('番茄',day(),0);await put('鸡蛋','2024-02-01',1)
+ await b.app.coupleAction('appendOrderDish',{date:day(),mealType:'dinner',dishId:b.app.getStorageSync('dishes')[0]._id})
+ const x=a.page('week-buy');await x.onShow();await x.calculate();await x.submit()
+ await p.openKitchenToday();await q.openKitchenToday()
+ const list=s=>copy(s.data.overviewToday.reminders)
+ assert.ok(list(p).some(x=>x.text.includes('鸡蛋')&&x.text.includes('过期')))
+ assert.ok(list(p).some(x=>x.text.includes('番茄')&&x.text.includes('临期')))
+ assert.ok(!list(p).some(x=>x.target==='dinner'))
+ assert.ok(list(q).some(x=>x.target==='dinner'))
+ assert.ok(list(q).some(x=>x.target==='week'&&x.text.includes('核对')))
+ const y=b.page('week-buy');await y.onShow();await y.accept()
+ await q.openKitchenToday()
+ assert.ok(list(q).some(x=>x.target==='week'&&x.text.includes('待买')))
+})

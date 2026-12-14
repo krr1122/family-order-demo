@@ -1,4 +1,5 @@
 const cloud = require('wx-server-sdk')
+const {createRecognizer}=require('./recognition')
 const { createService } = require('./service')
 const { createDeepSeek, createDeepSeekKitchen } = require('./deepseek')
 
@@ -7,6 +8,7 @@ const serve = createService(cloud.database({ throwOnNotFound: false }), {
   getTempFileURL: (fileList) => cloud.getTempFileURL({ fileList }),
   phoneEnv: process.env,
   assistantEnv: process.env,
+  recognizer: createRecognizer(process.env),
   assistantModel: createDeepSeek(process.env),
   assistantKitchen: createDeepSeekKitchen(process.env),
   requestPhone: (code) => cloud.openapi.phonenumber.getPhoneNumber({ code }),

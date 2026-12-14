@@ -12,7 +12,7 @@
     <image class="bubu-masthead-face" src="/images/bubu-chef.png" mode="aspectFit" />
     <picker mode="date" value="{{selectedDate}}" bindchange="onDateChange">
       <view class="date-picker-wrap">
-        <text class="date-text">📅 {{selectedDate}}</text>
+        <text class="date-text">{{selectedDate}}</text>
         <text class="date-picker-arrow">▼</text>
       </view>
     </picker>
@@ -31,14 +31,14 @@
       data-tab="{{item.key}}"
       bindtap="switchTab"
     >
-      <text>{{item.emoji}} {{item.name}}</text>
+      <text>{{item.name}}</text>
     </view>
   </view>
 
   <!-- 当前日期菜品 -->
   <view class="section-card">
     <view class="section-header">
-      <text class="section-title">🛒 {{selectedDate === today ? '今日' : selectedDate}}菜品</text>
+      <text class="section-title">{{selectedDate === today ? '今日' : selectedDate}}菜品</text>
       <view wx:if="{{todayDishes.length > 0}}" class="badge">{{todayDishes.length}}</view>
     </view>
 

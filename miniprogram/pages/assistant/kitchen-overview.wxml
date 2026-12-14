@@ -1,59 +1,90 @@
-<view class="overview-actions">
-  <button class="kitchen-tool kitchen-tool-primary" bindtap="openKitchenToday" disabled="{{busy}}"><text class="assistant-button-label">今日厨房</text></button>
-  <button class="kitchen-tool" bindtap="openKitchenRanking" disabled="{{busy}}"><text class="assistant-button-label">菜品排行</text></button>
+<view class="overview-tabs" role="tablist" aria-label="厨房总览">
+  <button class="overview-tab {{overviewMode !== 'ranking' ? 'overview-tab-active' : ''}}" bindtap="openKitchenToday"
+    role="tab" aria-selected="{{overviewMode !== 'ranking'}}" disabled="{{busy}}"><text class="assistant-button-label">今日厨房</text></button>
+  <button class="overview-tab {{overviewMode === 'ranking' ? 'overview-tab-active' : ''}}" bindtap="openKitchenRanking"
+    role="tab" aria-selected="{{overviewMode === 'ranking'}}" disabled="{{busy}}"><text class="assistant-button-label">菜品排行</text></button>
 </view>
-<view wx:if="{{overviewMode}}" id="assistant-overview" class="assistant-panel overview-card">
-  <view class="assistant-panel-top">
-    <view class="assistant-panel-title">{{overviewMode === 'today' ? '今日厨房' : '近四周菜品排行'}}</view>
-    <button class="overview-link" bindtap="closeKitchenOverview">收起</button>
+<view wx:if="{{overviewMode}}" id="assistant-overview" class="overview-content">
+  <view class="overview-head">
+    <view class="overview-title">{{overviewMode === 'today' ? (overviewToday.dateLabel || '今日安排') : '近四周菜品排行'}}</view>
+    <button class="overview-text-action overview-disclosure" bindtap="toggleKitchenOverview" aria-expanded="{{overviewExpanded}}">
+      <text class="assistant-button-label">{{overviewExpanded ? '收起' : '展开'}}</text>
+      <view class="assistant-chevron {{overviewExpanded ? 'assistant-chevron-up' : ''}}" aria-hidden="true"/>
+    </button>
   </view>
-  <view wx:if="{{busy === 'overview'}}" class="assistant-help" role="status">正在读取厨房记录…</view>
-  <view wx:elif="{{overviewError}}" class="assistant-help">
-    <view>{{overviewError}}</view>
-    <button class="overview-link" bindtap="refreshKitchenOverview" disabled="{{busy}}">重试</button>
-  </view>
-  <block wx:elif="{{overviewMode === 'today' && overviewToday}}">
-    <view class="overview-date">{{overviewToday.date}}</view>
-    <view class="overview-cook">
-      <text>今日掌勺</text>
-      <text class="overview-value">{{overviewToday.cookName || '还没选人'}}</text>
+  <block wx:if="{{overviewExpanded}}">
+    <view wx:if="{{overviewLoading}}" class="overview-empty" role="status">正在读取厨房记录…</view>
+    <view wx:elif="{{overviewError}}" class="overview-error">
+      <text>{{overviewError}}</text>
+      <button class="overview-text-action" bindtap="refreshKitchenOverview" disabled="{{busy}}"><text class="assistant-button-label">重试</text></button>
     </view>
-    <view wx:for="{{overviewToday.meals}}" wx:for-item="meal" wx:key="mealType" class="overview-section">
-      <view class="overview-meal-head">
-        <view class="overview-heading">{{meal.label}}</view>
-        <button wx:if="{{meal.canOrder && meal.confirmedLabel}}" class="overview-link" bindtap="saveTodayMeal" data-meal="{{meal.mealType}}"
-          disabled="{{busy || sharedMenuBusy}}">收藏这餐</button>
+    <block wx:elif="{{overviewMode === 'today' && overviewToday}}">
+      <view wx:if="{{overviewToday.reminders.length || overviewToday.remindersUnavailable}}" class="bb-alerts">
+        <view class="bb-row"><text class="bb-fill">布布提醒 · 今天</text><button class="bb-link" bindtap="refreshKitchenOverview">刷新</button></view>
+        <view class="bb-tip" wx:if="{{overviewToday.remindersUnavailable}}">提醒暂时没同步，稍后刷新看看。</view>
+        <button class="bb-alert" wx:for="{{overviewToday.reminders}}" wx:key="text" data-target="{{item.target}}" bindtap="goReminder" disabled="{{busy}}">
+          <text class="bb-fill">{{item.text}}</text><text>›</text>
+        </button>
       </view>
-      <view class="overview-line"><text class="overview-state">已确认</text><text>{{meal.confirmedLabel || '暂无确认单'}}</text></view>
-      <view wx:for="{{meal.draftOrders}}" wx:for-item="order" wx:key="key" class="overview-draft">
-        <view class="overview-line"><text class="overview-state">草稿</text><text>{{order.mine ? '我的' : order.ownerName}} · {{order.dishLabel}}</text></view>
-        <button wx:if="{{order.mine && meal.canOrder}}" class="overview-link" bindtap="goTodayOrder" data-meal="{{meal.mealType}}">去点单</button>
+      <view class="overview-cook">
+        <text class="overview-caption">今日掌勺</text>
+        <text class="overview-value">{{overviewToday.cookName || '还没选人'}}</text>
       </view>
-    </view>
-    <view class="overview-section">
-      <view class="overview-meal-head">
+      <view wx:for="{{overviewToday.meals}}" wx:for-item="meal" wx:key="mealType" class="overview-section">
+        <view class="overview-meal-head">
+          <view class="overview-meal-label">
+            <text class="overview-heading">{{meal.label}}</text>
+            <text wx:if="{{meal.hasConfirmed}}" class="overview-confirmed">✓ 已确认</text>
+          </view>
+          <button wx:if="{{meal.canOrder && meal.hasConfirmed}}" class="overview-text-action" bindtap="saveTodayMeal"
+            data-meal="{{meal.mealType}}" disabled="{{busy || sharedMenuBusy}}">
+            <text class="overview-star" aria-hidden="true">☆</text><text class="assistant-button-label">收藏这餐</text>
+          </button>
+        </view>
+        <view wx:if="{{meal.hasConfirmed}}" class="overview-dishes">
+          <view wx:for="{{meal.confirmedDishes}}" wx:for-item="dish" wx:key="id" class="overview-dish">
+            <view class="overview-bullet" aria-hidden="true"/><text>{{dish.name}}</text>
+          </view>
+        </view>
+        <view wx:else class="overview-caption">暂无确认单</view>
+        <view wx:for="{{meal.draftOrders}}" wx:for-item="order" wx:key="key" class="overview-draft">
+          <view class="overview-draft-copy"><text class="overview-caption">草稿</text><text>{{order.mine ? '我的' : order.ownerName}} · {{order.dishLabel}}</text></view>
+          <button wx:if="{{order.mine && meal.canOrder}}" class="overview-text-action" bindtap="goTodayOrder" data-meal="{{meal.mealType}}">
+            <text class="assistant-button-label">去点单 ›</text>
+          </button>
+        </view>
+      </view>
+      <view class="overview-section overview-shopping">
         <view class="overview-heading">待采购食材</view>
-        <button class="overview-link" bindtap="goTodayShopping">打开采购清单</button>
+        <view class="overview-shopping-summary">{{overviewToday.missingSummary || '暂无待采购食材'}}</view>
+        <block wx:if="{{overviewToday.unknownCount}}">
+          <button class="overview-text-action overview-disclosure overview-unknown" bindtap="toggleOverviewUnknown" aria-expanded="{{overviewUnknownOpen}}">
+            <text class="assistant-button-label">{{overviewToday.unknownCount}} 道菜未登记食材</text>
+            <view class="assistant-chevron {{overviewUnknownOpen ? 'assistant-chevron-up' : ''}}" aria-hidden="true"/>
+          </button>
+          <view wx:if="{{overviewUnknownOpen}}" class="overview-caption">{{overviewToday.unknownLabel}}</view>
+        </block>
+        <button class="overview-shop-button" bindtap="goTodayShopping" disabled="{{busy}}">
+          <text class="assistant-button-label">打开采购清单</text><text aria-hidden="true">→</text>
+        </button>
       </view>
-      <view>{{overviewToday.missingLabel || '暂无待采购食材'}}</view>
-      <view wx:if="{{overviewToday.unknownLabel}}" class="assistant-help">这些菜还没登记食材：{{overviewToday.unknownLabel}}</view>
-    </view>
-  </block>
-  <block wx:elif="{{overviewRanking}}">
-    <view class="overview-date">{{overviewRanking.startDate}} 至 {{overviewRanking.endDate}}</view>
-    <view class="overview-section">
-      <view class="overview-heading">点得最多</view>
-      <view wx:for="{{overviewRanking.mostOrdered}}" wx:key="id" class="overview-rank">
-        <text>{{item.name}}</text><text class="overview-metric">{{item.count}} 餐</text>
+    </block>
+    <block wx:elif="{{overviewRanking}}">
+      <view class="overview-caption overview-period">{{overviewRanking.startDate}} 至 {{overviewRanking.endDate}}</view>
+      <view class="overview-section">
+        <view class="overview-heading">点得最多</view>
+        <view wx:for="{{overviewRanking.mostOrdered}}" wx:key="id" class="overview-rank">
+          <text>{{item.name}}</text><text class="overview-metric">{{item.count}} 餐</text>
+        </view>
+        <view wx:if="{{!overviewRanking.mostOrdered.length}}" class="overview-empty">这段时间还没有确认单。</view>
       </view>
-      <view wx:if="{{!overviewRanking.mostOrdered.length}}" class="overview-empty">这段时间还没有确认单。</view>
-    </view>
-    <view class="overview-section">
-      <view class="overview-heading">最受欢迎</view>
-      <view wx:for="{{overviewRanking.mostLiked}}" wx:key="id" class="overview-rank">
-        <text>{{item.name}}</text><text class="overview-metric">{{item.count}} 人</text>
+      <view class="overview-section">
+        <view class="overview-heading">最受欢迎</view>
+        <view wx:for="{{overviewRanking.mostLiked}}" wx:key="id" class="overview-rank">
+          <text>{{item.name}}</text><text class="overview-metric">{{item.count}} 人</text>
+        </view>
+        <view wx:if="{{!overviewRanking.mostLiked.length}}" class="overview-empty">还没有正向收藏或好评。</view>
       </view>
-      <view wx:if="{{!overviewRanking.mostLiked.length}}" class="overview-empty">还没有正向收藏或好评。</view>
-    </view>
+    </block>
   </block>
 </view>

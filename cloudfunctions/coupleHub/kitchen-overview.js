@@ -1,4 +1,6 @@
 'use strict'
+const food = require('./food')
+const { effectiveHome } = require('./menu-shopping')
 
 const { chinaDate } = require('./assistant')
 
@@ -102,8 +104,8 @@ function createKitchenOverview({ db, now = Date.now, collections, memberOf, fetc
 
   async function shoppingSummary(pairId, date, confirmed, record) {
     const shopping = record && record.pairId === pairId && record.date === date ? record : null
-    const available = new Set(rowsOf(shopping && shopping.items).concat(rowsOf(shopping && shopping.atHome)).map(cleanName))
-    const needed = new Set(rowsOf(shopping && shopping.extras).map(cleanName).filter(Boolean))
+    const available = new Set(rowsOf(shopping && shopping.items).concat(effectiveHome(shopping)).map(food.key))
+    const needed = new Set(rowsOf(shopping && shopping.extras).map(food.key).filter(Boolean))
     const unknown = new Set()
     const entries = [...confirmed]
     // 单餐可以包含多道菜，分批读取以限制并发请求数。
@@ -113,7 +115,7 @@ function createKitchenOverview({ db, now = Date.now, collections, memberOf, fetc
         fetchDoc(db, collections.dishes, recordKey(pairId, 'dishes', id))))
       dishes.forEach((dish, index) => {
         const names = rowsOf(dish && dish.pairId === pairId && dish.ingredients)
-          .map((ingredient) => cleanName(typeof ingredient === 'string' ? ingredient : ingredient && ingredient.name))
+          .map(food.key)
           .filter(Boolean)
         if (!names.length) unknown.add(batch[index][1])
         names.forEach((name) => needed.add(name))

@@ -1,0 +1,44 @@
+<view wx:if="{{paired}}" id="week-start" class="wk-box">
+  <button class="tb-btn tb-load" bindtap="toggleWeek" disabled="{{busy}}" aria-expanded="{{weekOpen}}">一周菜单　{{weekOpen ? '收起' : '从今天开始排 7 天 ›'}}</button>
+  <view wx:if="{{weekOpen}}">
+    <view class="tb-tip">沿用上方的口味、忌口、每餐道数、时间和冰箱设置。尽量轮换，无法满足时会提示。</view>
+    <view class="tb-row">
+      <button wx:for="{{weekTypes}}" wx:key="id" class="tb-btn tb-flex {{weekMode === item.id ? 'tb-green' : ''}}" data-mode="{{item.id}}" bindtap="chooseWeek" disabled="{{busy}}">{{item.name}}</button>
+    </view>
+    <view class="tb-row">
+      <button class="tb-btn tb-flex tb-green" bindtap="generateWeek" disabled="{{busy}}">生成一周</button>
+      <button class="tb-btn tb-flex" bindtap="readWeek" disabled="{{busy}}">查看已共享</button>
+    </view>
+    <button class="tb-btn tb-load" disabled="{{busy}}" bindtap="openWeekBuy">双人周采购 · 查看已共享菜单的缺料 ›</button>
+    <view wx:if="{{busy === 'week'}}" class="tb-tip">正在核对厨房记录…</view>
+    <view wx:if="{{weekNotice}}" class="tb-tip">{{weekNotice}}</view>
+    <view wx:if="{{weekError}}" class="tb-warning" role="alert">{{weekError}}</view>
+    <block wx:if="{{weekPlan}}">
+      <view class="tb-name">{{weekPlan.summary}}</view>
+      <scroll-view class="wk-scroll" scroll-y="true">
+        <view wx:for="{{weekPlan.slots}}" wx:key="index" class="wk-slot">
+          <view class="tb-tip">{{item.label}}　{{item.past ? '已过去' : (item.minutes ? item.minutes+' 分钟' : '')}}</view>
+          <view class="tb-name">{{item.title}}</view>
+          <view class="tb-tip" wx:if="{{item.note}}">{{item.note}}</view>
+          <view class="tb-tip" wx:if="{{item.gap}}">预计补买 · {{item.gap}}</view>
+          <view class="tb-row" wx:if="{{!item.past && item.dishes.length}}">
+            <button wx:if="{{!weekSaved}}" class="tb-btn tb-flex" data-index="{{index}}" bindtap="swapWeek" disabled="{{busy}}">换这餐</button>
+            <button class="tb-btn tb-flex" data-index="{{index}}" bindtap="orderWeek" disabled="{{busy}}">预览点单</button>
+          </view>
+        </view>
+      </scroll-view>
+      <view class="tb-name" wx:if="{{weekPlan.shoppingText}}">全周预计补买</view>
+      <view class="tb-tip">{{weekPlan.shoppingText}}</view>
+      <view class="tb-warning" wx:if="{{weekPlan.warning}}">{{weekPlan.warning}}</view>
+      <view class="tb-row">
+        <button class="tb-btn tb-flex" bindtap="copyWeek" disabled="{{busy}}">复制计划</button>
+        <button wx:if="{{!weekSaved && !weekConfirm}}" class="tb-btn tb-flex tb-green" bindtap="saveWeek" disabled="{{busy}}">共享给搭档</button>
+      </view>
+      <view wx:if="{{weekConfirm}}">
+        <view class="tb-warning">将替换厨房上一份共享周菜单。只共享日期、餐次和菜品，不会替你点单。</view>
+        <view class="tb-row"><button class="tb-btn tb-flex" bindtap="cancelWeekSave">取消</button><button class="tb-btn tb-green tb-flex" bindtap="saveWeek">确认共享</button></view>
+      </view>
+      <view class="tb-tip">仅估算，不扣库存。换餐会重算缺口。点单按每餐单独核对，确认后仅加入本人草稿。</view>
+    </block>
+  </view>
+</view>

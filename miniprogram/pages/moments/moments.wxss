@@ -43,3 +43,14 @@ button::after { border: 0; }
 .section-tip, .empty, .error-text { padding: 13rpx 0; font-size: 25rpx; line-height: 1.5; }
 .error-text { color: #9b3434; }
 button[disabled] { opacity: .65; }
+
+
+/* 2.0 今日饭桌 */
+page {background:var(--paper);}
+.moments-page {color:var(--ink);}
+.moments-page .moments-head {border-radius:28rpx;background:#f9e1d6;color:var(--ink);padding:30rpx;}
+.moments-page .panel {border:1rpx solid var(--edge);border-radius:26rpx;box-shadow:none;background:#fffefa;}
+.moments-page .moments-title {font-size:43rpx;line-height:1.32;}
+.moments-page .moments-sub,.moments-page .moments-note {font-size:26rpx;color:var(--muted);}
+.moments-page .moments-primary,.moments-page .primary {background:var(--brand);border-radius:20rpx;color:white;}
+.moments-page .segment-current {color:white;background:var(--leaf);}

@@ -8,6 +8,14 @@ const path = require('node:path')
 
 function harness(page, { cloud = true, agreed = true, signed = false, handlers = {} } = {}) {
   const events = []
+  if(page==='home'){
+    const slot={value:'',revision:0},member={breakfast:slot,dinner:slot,note:{...slot,reply:''}}
+    const pair={date:new Date(Date.now()+28800000).toISOString().slice(0,10),me:member,peer:member}
+    handlers.together=()=>pair
+    handlers.kitchenDay=()=>({pair,planned:[],reminders:[],fridgeCount:0,today:{
+      date:pair.date,missingIngredients:[],unknownDishes:[],meals:['breakfast','dinner'].map(mealType=>({mealType,confirmedDishes:[],draftOrders:[]}))
+    }})
+  }
   const storage = new Map([['coupleSignedInV2', signed]])
   let account = null
   let def
@@ -34,6 +42,9 @@ function harness(page, { cloud = true, agreed = true, signed = false, handlers =
   const file = path.join(__dirname, '..', 'miniprogram', 'pages', page, page + '.js')
   vm.runInNewContext(fs.readFileSync(file, 'utf8'), {
     getApp: () => app, wx, Page: (value) => { def = value },
+    require:require('node:module').createRequire(file),
+    setTimeout: (fn) => { activeInterval = fn; return 1 },
+    clearTimeout: () => { activeInterval = null },
     setInterval: (fn) => { activeInterval = fn; return 1 },
     clearInterval: () => { activeInterval = null }
   }, { filename: file })
@@ -75,8 +86,8 @@ test('both shared workflow paths and the separate moments page stay available af
   def.openRole(choose('cook'))
   def.openRole(choose('order'))
   def.openMoments()
-  assert.deepEqual(events.map(([action]) => action), ['status', 'dailyCook', 'navigateTo', 'switchTab', 'navigateTo'])
-  assert.equal(events[4][1].url, '/pages/moments/moments')
+  assert.deepEqual(events.map(([action]) => action), ['status', 'kitchenDay', 'dailyCook', 'navigateTo', 'switchTab', 'navigateTo'])
+  assert.equal(events[5][1].url, '/pages/moments/moments')
   def.onUnload()
 })
 

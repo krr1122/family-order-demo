@@ -1,50 +1,119 @@
-<view class="home">
-  <image class="bg" src="/images/bg.jpg" mode="aspectFill" />
-  <view class="bg-mask"></view>
-  <view class="content" style="--home-account-top: {{accountTop}}px;">
-    <view class="home-toolbar">
-      <button class="home-account" bindtap="openAccount" aria-label="我的账号">我的</button>
-    </view>
-    <view class="hero">
-      <view class="hero-title">一二布布厨房</view>
-      <view class="hero-sub">{{account && account.paired ? '今天一起做顿好吃的' : '今天谁下厨？'}}</view>
-    </view>
-    <view wx:if="{{account && account.paired}}" class="daily-cook">
-      <view class="daily-cook-top">
-        <view class="daily-cook-title">今天谁做饭？</view>
-        <button class="daily-cook-refresh" bindtap="refreshCook" disabled="{{cookBusy}}">刷新</button>
-      </view>
-      <view wx:if="{{cookBusy && !cookKnown}}" class="daily-cook-status">正在同步今天的安排</view>
-      <view class="daily-cook-options">
-        <button class="daily-cook-choice {{assignment && assignment.memberId === account.memberId ? 'daily-cook-selected' : ''}}" data-member="{{account.memberId}}" bindtap="selectCook" disabled="{{cookBusy}}">{{account.displayName}}（我）</button>
-        <button class="daily-cook-choice {{assignment && assignment.memberId === account.partnerMemberId ? 'daily-cook-selected' : ''}}" data-member="{{account.partnerMemberId}}" bindtap="selectCook" disabled="{{cookBusy}}">{{account.partnerDisplayName}}</button>
-      </view>
-      <view wx:if="{{cookError}}" class="daily-cook-note" role="alert">{{cookError}}</view>
-    </view>
-    <view class="cards">
-      <button class="role-card" hover-class="role-card-hover" data-role="cook" bindtap="openRole">
-        <image class="role-img" src="/images/role-cook.jpg" mode="aspectFill" />
-        <view class="role-name">做菜清单</view>
-        <view class="role-desc">今天做什么 · 备食材</view>
-      </button>
-      <button class="role-card" hover-class="role-card-hover" data-role="order" bindtap="openRole">
-        <image class="role-img" src="/images/role-order.jpg" mode="aspectFill" />
-        <view class="role-name">打开菜单</view>
-        <view class="role-desc">翻菜单 · 挑想吃的</view>
+<view class="home" style="padding-top:{{accountTop}}px">
+  <view class="counter">
+    <view class="mast">
+      <button class="profile" bindtap="openAccount" aria-label="我的账号">
+        <image class="face" src="/images/avatars/{{account.avatarChoice || 'bubu'}}.jpg" mode="aspectFill"/>
+        <text>一二布布厨房</text><text class="chev">›</text>
       </button>
     </view>
-    <button class="couple-entry" bindtap="openCouple" hover-class="role-card-hover">
-      <view class="couple-entry-copy">
-        <view class="couple-entry-title">{{account && account.paired ? '厨房动态' : '情侣厨房'}}</view>
-        <view wx:if="{{!account || !account.paired}}" class="couple-entry-status">{{statusText}}</view>
+    <button class="fridge-entry" bindtap="openTool" data-key="fridge">
+      <view class="fridge-icon" aria-hidden="true"><view class="fridge-divider"></view></view>
+      <view class="flex">
+        <view class="fridge-title">双人冰箱</view>
+        <view class="fridge-detail">{{account.paired ? (fridgeText || '共享食材和到期日') : (cloudConfigured ? '绑定后和搭档共享食材' : '需要连接云端厨房')}}</view>
       </view>
-      <text class="couple-entry-arrow">›</text>
+      <text class="fridge-action">{{account.paired ? '查看与记录' : (cloudConfigured ? '去绑定' : '了解详情')}} ›</text>
     </button>
-    <button wx:if="{{account && account.paired}}" class="couple-entry moments-entry" bindtap="openMoments" hover-class="role-card-hover">
-      <view class="couple-entry-copy">
-        <view class="couple-entry-title">情侣空间</view>
+    <block wx:if="{{account.paired}}">
+      <view class="row date-row">
+        <text class="flex date">{{dateLabel || '今日饭桌'}}</text>
+        <button bindtap="refreshDay" class="text-btn" disabled="{{dayBusy||sending}}">{{dayBusy?'同步中…':'刷新'}}</button>
       </view>
-      <text class="couple-entry-arrow">›</text>
-    </button>
+      <view wx:if="{{dayError}}" class="warn" role="alert">{{dayError}}</view>
+      <block wx:if="{{board}}">
+        <view class="sheet">
+          <view class="row meal-head">
+            <view class="row flex" role="tablist">
+              <button wx:for="{{meals}}" wx:key="key" class="meal-tab {{meal===item.key?'chosen':''}}" data-key="{{item.key}}" role="tab" aria-selected="{{meal===item.key}}" bindtap="chooseMeal">{{item.label}}</button>
+            </view>
+            <text class="status">{{mealCard.state}}</text>
+          </view>
+          <view class="hero">
+            <image class="chef" mode="aspectFit" src="/images/bubu-chef.png"/>
+            <view class="headline">{{mealCard.title}}</view>
+            <view class="hint">{{mealCard.detail}}</view>
+          </view>
+          <view class="row main-actions">
+            <button class="primary flex" bindtap="nextStep" disabled="{{dayBusy||sending||dayError}}">{{mealCard.cta}}　→</button>
+            <button class="text-btn" data-role="order" bindtap="openRole">自己选菜 ›</button>
+          </view>
+          <view class="line row">
+            <view class="flex"><view class="subhead">今天谁下厨</view>
+              <view class="hint">{{assignment?assignment.displayName+' 掌勺':'点名字选掌勺人'}}</view>
+            </view>
+            <view class="row cooks">
+              <button class="pick {{assignment.memberId===account.memberId?'on':''}}" data-member="{{account.memberId}}" bindtap="selectCook" disabled="{{sending||dayBusy||dayError}}" aria-pressed="{{assignment.memberId===account.memberId}}">我来</button>
+              <button class="pick {{assignment.memberId===account.partnerMemberId?'on':''}}" data-member="{{account.partnerMemberId}}" bindtap="selectCook" disabled="{{sending||dayBusy||dayError}}" aria-pressed="{{assignment.memberId===account.partnerMemberId}}" aria-label="请{{account.partnerDisplayName}}掌勺"><text class="cook-label">{{account.partnerDisplayName}}</text></button>
+            </view>
+          </view>
+        </view>
+
+        <view class="block">
+          <view class="row"><text class="title flex">这顿想吃</text>
+            <button wx:if="{{mealCard.action!=='table'}}" class="text-btn" data-key="table" bindtap="openTool">按口味配餐 ›</button>
+            <text wx:else class="hint">点选即共享</text>
+          </view>
+          <view class="row wishes">
+            <image class="face" src="/images/avatars/{{account.partnerAvatarChoice || 'yier'}}.jpg"/>
+            <text class="flex">{{account.partnerDisplayName}} · {{peerWish.label || '还在想呢'}}</text>
+            <text class="mine">我 · {{myWish.label || '还没选'}}</text>
+          </view>
+          <scroll-view scroll-x="{{true}}" class="rail" show-scrollbar="{{false}}">
+            <button wx:for="{{wishes}}" wx:key="key" class="chip {{myWish.key===item.key?'on':''}}" data-key="{{item.key}}" bindtap="shareWish" aria-pressed="{{myWish.key===item.key}}" disabled="{{sending||dayBusy||dayError}}">{{item.label}}</button>
+          </scroll-view>
+        </view>
+
+        <view class="block pantry">
+          <view class="row"><text class="title flex">备菜与采购</text><button class="text-btn" data-role="cook" bindtap="openRole">做菜清单 ›</button></view>
+          <button class="link" data-key="shop" bindtap="openTool">
+            <view class="flex"><view class="subhead">今天要买 · {{missing.length}} 项</view>
+              <view class="hint">{{missing.length?shoppingText:'暂无已登记的缺料'}}</view>
+              <view class="warn-text" wx:if="{{unknown.length}}">另有 {{unknown.length}} 道菜未登记食材</view>
+            </view><text class="chev">›</text>
+          </button>
+          <button class="link" data-key="week" bindtap="openTool">
+            <view class="flex"><view class="subhead">双人周采购</view><view class="hint">{{weekText}}</view></view>
+            <text wx:if="{{board.weekly}}" class="figure">{{board.weekly.done}} / {{board.weekly.total}}</text><text class="chev">›</text>
+          </button>
+        </view>
+        <view class="letter">
+          <view class="row"><text class="tiny-heart">♥</text><text class="title flex">今日小纸条</text><button class="text-btn" bindtap="toggleNotes">{{editingNote?'收起':(myNote.key?'换一句':'留一句')}}</button></view>
+          <view class="note" wx:if="{{peerNote.key}}">
+            <view class="hint">{{account.partnerDisplayName}} 写给你</view>
+            <view class="note-copy">{{peerNote.label}}</view>
+            <view wx:if="{{peerNote.answer}}" class="answer">我的回应 · {{peerNote.answer}}</view>
+            <view wx:else class="row replies">
+              <button wx:for="{{replies}}" wx:key="key" data-key="{{item.key}}" class="chip" bindtap="replyNote" disabled="{{sending||dayBusy||dayError}}">{{item.label}}</button>
+            </view>
+          </view>
+          <view class="hint" wx:if="{{myNote.key}}">我写的 · {{myNote.label}}</view>
+          <view class="answer" wx:if="{{myNote.answer}}">{{account.partnerDisplayName}} 回应了你 · {{myNote.answer}}</view>
+          <view wx:if="{{!myNote.key&&!peerNote.key}}" class="hint">今天的第一句话，留给对方吧。</view>
+          <view wx:if="{{editingNote}}" class="note-list">
+            <text class="hint">点一句发给搭档，今天可见。换一句会替换原纸条和回应。</text>
+            <button wx:for="{{notes}}" wx:key="key" data-key="{{item.key}}" class="link" bindtap="sendNote" disabled="{{sending||dayBusy||dayError||myNote.key===item.key}}"><text class="flex">{{item.label}}</text><text>{{myNote.key===item.key?'已发':'送出 ›'}}</text></button>
+          </view>
+        </view>
+      </block>
+      <view wx:elif="{{!dayError}}" class="loading">正在摆好今天的饭桌…</view>
+      <view class="row tools">
+        <button data-key="weekly" bindtap="openTool">一周菜单</button>
+        <button data-key="chat" bindtap="openTool">问布布</button>
+        <button data-role="cook" bindtap="openRole">去做菜</button>
+        <button data-role="order" bindtap="openRole">翻菜单</button>
+      </view>
+      <view class="row foot"><button class="text-btn" bindtap="openMoments">情侣空间 ›</button><button class="text-btn" bindtap="openCouple">厨房动态 ›</button><button class="text-btn" bindtap="openAccount">我的 ›</button></view>
+    </block>
+    <view wx:else class="welcome">
+      <image class="welcome-art" src="/images/yier-bubu-hotpot.jpg" mode="aspectFill"/>
+      <view class="headline">今天，一起吃饭吧</view>
+      <view class="hint">{{cloudConfigured?'和搭档一起选菜、分工，记下彼此喜欢的味道。':'本机体验 · 菜单和点单只保存在这台设备上。'}}</view>
+      <button class="primary" wx:if="{{cloudConfigured}}" bindtap="openCouple">{{statusText}}　→</button>
+      <block wx:else>
+        <button class="primary" data-role="order" bindtap="openRole">打开菜单　→</button>
+        <button class="link" data-role="cook" bindtap="openRole">做菜清单 ›</button>
+      </block>
+      <button class="text-btn" bindtap="openAccount">我的账号 ›</button>
+    </view>
   </view>
 </view>

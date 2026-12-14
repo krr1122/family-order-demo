@@ -103,7 +103,12 @@ Page({
       })
       next.forEach(day => { day.dayTotal = sumDishes(day.breakfast.concat(day.dinner)) })
       const weeklyTotal = app.toFixed1(next.reduce((total, day) => total + day.dayTotal, 0))
-      this.setData({ weekDays: next, weeklyTotal, loading: false, editSelectedCount: 0 })
+      const valid=orders.filter(o=>byDate.has(o.date)&&meals.includes(o.mealType)&&o.dishes?.length)
+      const confirmed=valid.filter(o=>o.confirmed)
+      const mealCount=new Set(confirmed.map(o=>o.date+'/'+o.mealType)).size
+      const variety=new Set(confirmed.flatMap(o=>o.dishes.map(d=>d.dishId||d.name))).size
+      const draftCount=valid.filter(o=>!o.confirmed).length
+      this.setData({weekDays:next,weeklyTotal,mealCount,variety,draftCount,loading:false,editSelectedCount:0})
       this.checkNewNotifications()
     } finally {
       if (current()) this.setData({ loading: false })

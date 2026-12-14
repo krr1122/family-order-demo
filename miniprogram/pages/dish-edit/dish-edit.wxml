@@ -42,6 +42,11 @@
         </view>
       </view>
     </view>
+    <view class="form-section">
+      <text class="form-label">备菜和烹饪用时（分钟）</text>
+      <input class="input-field" type="number" maxlength="4" value="{{minutes}}" bindinput="onMinutesInput" placeholder="例如 15，包含洗切和烹饪"/>
+      <text class="form-hint">1 至 1440 分钟。没有用时参考的菜，只参加不限时配餐。</text>
+    </view>
     <!-- 价格 -->
     <view class="form-section">
       <text class="form-label">价格 (元)</text>
@@ -52,8 +57,9 @@
     <view class="form-section">
       <text class="form-label">食材 (可选)</text>
       <textarea class="textarea-field" placeholder="一行一个，例如：五花肉 300g" value="{{ingredientsText}}" bindinput="onIngredientsInput" maxlength="500" />
-      <text class="form-hint">一行写一个食材。填了这里，「我来做菜」页就能按当天点的菜自动汇总出买菜清单</text>
+      <text class="form-hint">每行一项，例如猪肉 300g、青椒 2个。按食材名合并，可比较同单位用量。</text>
     </view>
+    <button size="mini" bindtap="fillRecipeDefaults" disabled="{{saving}}">补齐空白项（同名菜，双人份参考）</button>
     <!-- 描述 -->
     <view class="form-section">
       <text class="form-label">描述 (可选)</text>

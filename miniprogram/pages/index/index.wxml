@@ -7,9 +7,9 @@
     <view class="header">
       <view class="header-main">
         <view class="header-title">一二布布厨房</view>
-        <view class="header-sub">家庭菜单</view>
+        <view class="header-sub">挑一道你想吃的</view>
       </view>
-      <view class="header-switch" bindtap="switchRole">返回首页</view>
+      <view class="header-switch" bindtap="switchRole">今日饭桌</view>
     </view>
   </view>
 
@@ -35,7 +35,7 @@
     <!-- 右侧内容 -->
     <view class="content-area">
       <view class="menu-toolbar">
-        <view><text class="menu-location">厨房 / 菜单</text><view class="menu-view-title">{{searchKeyword ? '搜索结果' : currentCuisineName}}</view></view>
+        <view><text class="menu-location">家里的味道</text><view class="menu-view-title">{{searchKeyword ? '搜索结果' : currentCuisineName}}</view></view>
         <text class="menu-count" wx:if="{{!loading}}">{{dishes.length}} 道</text>
       </view>
       <!-- 加载中 -->

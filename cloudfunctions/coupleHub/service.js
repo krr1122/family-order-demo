@@ -1,4 +1,5 @@
 'use strict'
+const food = require('./food')
 const crypto = require('crypto')
 const { createMoments } = require('./moments')
 const { createPhoneBindings, PHONE_BINDINGS } = require('./phone')
@@ -6,6 +7,9 @@ const { createAssistant } = require('./assistant')
 const { safeText } = require('./deepseek')
 const { createSharedMenu } = require('./shared-menu')
 const { createKitchenOverview } = require('./kitchen-overview')
+const { createWeek,verifyWeekSlot,recipeKey } = require('./week')
+const {createWeekBuy}=require('./week-buy')
+const { createFridge } = require('./fridge')
 const { createMenuShopping } = require('./menu-shopping')
 const { createCookNotes } = require('./cook-notes')
 
@@ -34,7 +38,7 @@ const OPERATIONS = ['get', 'set', 'update']
 const FORM = {
   dishes: {
     name: ['text', 80], cuisine: ['text', 24], price: ['number'],
-    description: ['text', 2000], ingredients: ['ingredients'],
+    description: ['text', 2000], minutes: ['minutes'], ingredients: ['ingredients'],
     imageFileId: ['text', 1000],
     isActive: ['boolean'], createTime: ['text', 48], updateTime: ['text', 48]
   },
@@ -74,6 +78,8 @@ function validate(value, rule) {
   switch (rule[0]) {
     case 'text':
       invalid(typeof value === 'string' && value.length <= rule[1]); return value
+    case 'minutes':
+      invalid(Number.isInteger(value) && value >= 0 && value <= 1440); return value
     case 'number':
       invalid(typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1000000); return value
     case 'boolean':
@@ -176,7 +182,7 @@ async function fetchDoc(handle, collection, id) {
   }
 }
 function createService(db, {
-  now = Date.now, log = console, getTempFileURL, storageEnv, phoneEnv, requestPhone, assistantEnv, assistantModel, assistantKitchen
+  now = Date.now, log = console, getTempFileURL, storageEnv, phoneEnv, requestPhone, assistantEnv, assistantModel, assistantKitchen, recognizer
 } = {}) {
   const withTransaction = async (operation) => {
     for (let attempt = 0; ; attempt++) {
@@ -529,7 +535,7 @@ function createService(db, {
       data: { pairId, consumedAt: time(), expiresAt: new Date(proposalExpiresAt) }
     })
   }
-  async function appendAssistantDishes({ openId, pairId, date: rawDate, mealType: rawMeal, dishIds, proposalId, proposalExpiresAt }) {
+  async function appendAssistantDishes({ openId, pairId, date: rawDate, mealType: rawMeal, dishIds, proposalId, proposalExpiresAt, weekGuard }) {
     const { date, mealType } = assistantSlot(rawDate, rawMeal)
     invalid(Array.isArray(dishIds) && dishIds.length > 0 && dishIds.length <= 8)
     invalid(dishIds.every((id) => typeof id === 'string' && id.length > 0 && id.length <= 160))
@@ -546,6 +552,10 @@ function createService(db, {
         fetchDoc(tx, COLLECTIONS.dishes, recordKey(pairId, 'dishes', dishId))))
       check(current.every((dish) => dish && dish.pairId === pairId && dish.isActive !== false &&
         typeof dish.name === 'string' && dish.name.length > 0), 'NOT_FOUND', '建议里有菜品已下架或不存在，请刷新菜单后重试')
+      if(weekGuard){
+        await verifyWeekSlot(tx,kitchenDeps,pairId,weekGuard.revision,date,mealType,dishIds)
+        check(current.every((dish,i)=>recipeKey(dish)===weekGuard.keys[i]),'WEEK_CHANGED','菜谱有变化，请重新核对这餐。')
+      }
       const dishes = [...(existing && existing.dishes || [])]
       const additions = []
       uniqueIds.forEach((dishId, i) => {
@@ -672,9 +682,9 @@ function createService(db, {
   async function shopping(event, openId) {
     const date = validate(event.date, ['date'])
     invalid(['get', 'set', 'clear'].includes(event.op))
-    const name = event.op === 'set' ? validate(event.name, ['text', 100]).trim() : ''
+    const name = event.op === 'set' ? food.key(validate(event.name, ['text', 100])) : ''
     if (event.op === 'set') invalid(name.length > 0 && typeof event.picked === 'boolean')
-    const view = (items) => Object.fromEntries(items.map((name) => [name, true]))
+    const view = (items) => Object.fromEntries(items.map((name) => [food.key(name), true]))
     if (event.op === 'get') {
       const member = await memberOf(db, openId)
       const id = recordKey(member.pairId, 'shopping', date)
@@ -685,7 +695,7 @@ function createService(db, {
       const member = await memberOf(tx, openId)
       const id = recordKey(member.pairId, 'shopping', date)
       const record = await fetchDoc(tx, COLLECTIONS.shopping, id)
-      const prior = record && record.items || []
+      const prior = [...new Set((record && record.items || []).map(food.key))]
       const items = new Set(prior)
       if (event.op === 'clear') items.clear()
       else if (event.picked) items.add(name)
@@ -693,7 +703,9 @@ function createService(db, {
       if (items.size === prior.length) return { picked: view(prior) }
       check(items.size <= 300, 'SHOPPING_FULL', '采购清单项目数已达上限')
       const list = [...items]
-      await tx.collection(COLLECTIONS.shopping).doc(id).set({ data: { pairId: member.pairId, date, items: list, extras: record && record.extras || [], atHome: record && record.atHome || [] } })
+      const ref=tx.collection(COLLECTIONS.shopping).doc(id)
+      if(record) await ref.update({data:{items:list}})
+      else await ref.set({data:{pairId:member.pairId,date,items:list,extras:[],atHome:[]}})
       await addActivity(tx, member, 'shopping', event.op === 'clear' ? 'clear' : event.picked ? 'pick' : 'unpick', name || date)
       return { picked: view(list) }
     })
@@ -779,7 +791,27 @@ function createService(db, {
       kitchen: limitAssistant(assistantKitchen, 'web')
     }
   })
-  const menuShopping = createMenuShopping(kitchenDeps)
+  const {fridge,verifyStock} = createFridge(kitchenDeps)
+  const recognize=require('./recognition').createRecognition(kitchenDeps,recognizer,assistantEnv)
+  const weekBuy=createWeekBuy(kitchenDeps)
+  const week=createWeek({...kitchenDeps,verifyStock})
+  const together=require('./together').createTogether(kitchenDeps)
+  async function kitchenDay(openId){
+    const read=fn=>fn({op:'get'},openId)
+    const [today,pair,menu,stock,buy]=await Promise.all([
+      kitchenOverview({op:'today'},openId),read(together),read(week),read(fridge),read(weekBuy)
+    ])
+    check([pair.date,menu.today,stock.date,buy.today].every(d=>d===today.date),'DAY_CHANGED','跨日了，请刷新今天的饭桌。')
+    const planned=(menu.plan?.slots||[]).filter(s=>s.date===today.date).map(s=>({
+      meal:s.meal,names:s.dishes.map(d=>d.name)
+    }))
+    const active=buy.active&&buy.active.end>=today.date?buy.active:null
+    const weekly=active?{total:active.rows.length,done:active.rows.filter(r=>r.picked).length,changed:active.menuChanged}:null
+    return {today,pair,planned,weekly,waiting:!!buy.pending,
+      reminders:require('./reminders').reminders(today,stock,buy),
+      fridgeCount:stock.items.filter(x=>!x.expired).length}
+  }
+  const menuShopping = createMenuShopping({...kitchenDeps,verifyStock})
   const cookNotes = createCookNotes(kitchenDeps)
   return async function serve(event, openId, context) {
     try {
@@ -803,10 +835,30 @@ function createService(db, {
         case 'join': body = await join(event, openId); break
         case 'activity': body = await activity(event, openId); break
         case 'sharedMenu': body = await sharedMenu(event, openId); break
-        case 'kitchenOverview': body = await kitchenOverview(event, openId); break
+        case 'kitchenOverview': {
+          body = await kitchenOverview(event, openId)
+          if(event.op==='today'){
+            try{
+              const [stock,buy]=await Promise.all([fridge({op:'get'},openId),weekBuy({op:'get'},openId)])
+              if(stock.date!==body.date||buy.today!==body.date)throw Error('date changed')
+              const rows=require('./reminders').reminders(body,stock,buy)
+              if(rows.length)body.reminders=rows
+            }catch(_){body.remindersUnavailable=true}
+          }
+          break
+        }
+        case 'together': body=await together(event,openId); break
+        case 'kitchenDay': body=await kitchenDay(openId); break
+        case 'weekBuy': body=await weekBuy(event,openId); break
+        case 'week': body=await week(event,openId); break
+        case 'fridge': body = await fridge(event,openId); break
         case 'menuShopping': body = await menuShopping(event, openId); break
         case 'cookNotes': body = await cookNotes(event, openId); break
-        case 'assistant': body = await assistant(event, openId); break
+        case 'recognize': body=await recognize(event,openId); break
+        case 'assistant':
+          body = await assistant(event, openId)
+          if(event.op==='info'&&recognizer)body.mediaAvailable=true
+          break
         case 'seedDishes': body = await defaultDishes(event, openId, false); break
         case 'restoreDishes': body = await defaultDishes(event, openId, true); break
         case 'appendOrderDish': body = await appendOrderDish(event, openId); break

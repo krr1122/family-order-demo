@@ -20,7 +20,9 @@ var MEALS = [
 ]
 
 Page({
+  ...require('./companion')(app),
   data: {
+    guide:null,clocks:[],timerMinutes:'5',timerError:'',
     navBarHeight: 64,   // 自定义导航栏高度（状态栏+44px）
     offset: 0,
     dayLabels: DAY_LABELS,
@@ -35,6 +37,7 @@ Page({
 
   onLoad(options = {}) {
     if (!app.canEnterKitchen()) return
+    this.setData({canWeekBuy:!!app.globalData.cloudReady})
     this._openShopping = options.section === 'shopping'
     // 自定义导航栏高度 = 状态栏 + 44px（微信标准）
     try {
@@ -45,8 +48,9 @@ Page({
 
   onShow() {
     if (!app.canEnterKitchen()) return
+    this.restoreTimers()
     this.refresh()
-    this.syncCooking()
+    return this.syncCooking()
   },
 
   onReady() {
@@ -61,7 +65,7 @@ Page({
   switchDay(e) {
     var offset = Number(e.currentTarget.dataset.offset)
     if (offset === this.data.offset) return
-    this.setData({ offset: offset, cookName: '' }, () => { this.refresh(); this.syncCooking() })
+    this.setData({ guide:null, offset: offset, cookName: '' }, () => { this.refresh(); this.syncCooking() })
   },
 
   shoppingExtras(date) {
@@ -97,6 +101,7 @@ Page({
 
     var meals = []
     var ingCount = Object.create(null)
+    var details = Object.create(null)
     var totalDishes = 0
 
     MEALS.forEach(function (m) {
@@ -115,7 +120,9 @@ Page({
           var d = dishMap[item.dishId]
           var ings = d && Array.isArray(d.ingredients) ? d.ingredients : []
           ings.forEach(function (ing) {
-            var t = typeof ing === 'string' ? ing.trim() : ing && typeof ing.name === 'string' ? ing.name.trim() : ''
+            var rec = app.food ? app.food.parse(ing) : {name:typeof ing==='string'?ing.trim():ing&&ing.name}
+            var t=rec.name
+            if(t && rec.detail)(details[t]||(details[t]=[])).push(rec.detail)
             if (!t) return
             ingCount[t] = (ingCount[t] || 0) + 1
           })
@@ -124,12 +131,13 @@ Page({
       if (list.length) meals.push({ key: m.key, title: m.title, emoji: m.emoji, dishes: list })
     })
 
+    this.reconcileGuide(meals,ds)
     var shopping = this.shoppingExtras(ds)
     var extras = new Set(shopping.extras)
     var atHome = new Set(shopping.atHome)
     var ingredients = [...new Set(Object.keys(ingCount).concat([...extras]))].filter(function(name) { return !atHome.has(name) }).map(function (name) {
       return {
-        name: name, count: ingCount[name] || 0, extra: extras.has(name),
+        name: name, ...(details[name]?{detail:details[name].join(' + ')}:{}), count: ingCount[name] || 0, extra: extras.has(name),
         picked: Object.prototype.hasOwnProperty.call(picked, name) && !!picked[name]
       }
     }).sort(function (a, b) { return b.count - a.count })
@@ -244,6 +252,9 @@ Page({
   togglePick(e) { return this.changePicked(e.currentTarget.dataset.name) },
   clearPicked() { return this.changePicked('') },
 
+  openWeekBuy(){
+    if(app.globalData.cloudReady)wx.navigateTo({url:'/pages/week-buy/week-buy'})
+  },
   goManage() {
     wx.switchTab({ url: '/pages/dish-manage/dish-manage' })
   },

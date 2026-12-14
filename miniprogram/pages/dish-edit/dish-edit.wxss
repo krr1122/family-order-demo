@@ -142,3 +142,17 @@
   margin-top: 12rpx;
   line-height: 1.5;
 }
+
+
+/* 2.0 今日饭桌 */
+.page-container {background:var(--paper);color:var(--ink);}
+.page-container .form-card {border:1rpx solid var(--edge);box-shadow:none;border-radius:26rpx;background:#fffefa;}
+.form-card .form-label {color:var(--ink);font-weight:600;}
+.form-card .input-field,.form-card .textarea-field {background:#fffaf4;border:2rpx solid #dfcbb9;border-radius:16rpx;box-sizing:border-box;}
+.form-card .category-btn.active {background:var(--leaf);color:#fff;border-color:var(--leaf);}
+.save-area .save-btn {border-radius:22rpx;background:var(--brand);}
+.save-area .save-btn[disabled] {background:#efe4d7;color:#796352;}
+
+.form-card .category-select {display:flex;flex-wrap:wrap;gap:12rpx;}
+.form-card .category-btn {display:flex;flex:0 0 calc((100% - 24rpx) / 3);align-items:center;justify-content:center;min-height:78rpx;box-sizing:border-box;padding:12rpx 4rpx;font-size:27rpx;}
+.form-card .form-hint {color:#776355;}

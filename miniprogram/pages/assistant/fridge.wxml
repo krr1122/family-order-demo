@@ -1,0 +1,36 @@
+<view class="fr-box" wx:if="{{paired}}">
+  <button wx:if="{{!fridgeOnly}}" class="tb-btn tb-load" disabled="{{busy}}" bindtap="toggleFridge" aria-expanded="{{fridgeOpen}}">双人冰箱　{{fridgeOpen ? '收起' : '查看与记录 ›'}}</button>
+  <view wx:if="{{!fridgeOnly}}" class="tb-row"><text class="tb-flex">配餐时用冰箱余量</text><switch checked="{{fridgeUse}}" color="#32634f" bindchange="useFridge" disabled="{{busy}}"/></view>
+  <view class="tb-tip" wx:if="{{fridgeUse}}">每次配餐重新读取，优先用临期食材。同名食材按你手填的数量计算。已过期记录不计入余量。</view>
+  <view wx:if="{{fridgeOpen}}" id="fridge-editor">
+    <view class="tb-row"><text class="tb-flex tb-tip">{{fridgeSummary || '双人共享 · 按剩余总量记录'}}</text><button class="tb-btn" loading="{{busy === 'fridge'}}" disabled="{{busy}}" bindtap="refreshFridge">刷新</button></view>
+    <view wx:if="{{fridgeRev !== null}}">
+      <view class="tb-title" wx:if="{{fridgeOnly}}">{{fridgeEditing ? '调整余量' : '记录食材'}}</view>
+      <view class="tb-row">
+        <input class="tb-input tb-flex" data-field="fridgeName" value="{{fridgeName}}" placeholder="如鸡蛋" maxlength="24" bindinput="fridgeField" disabled="{{busy || fridgeEditing}}"/>
+        <input class="tb-input tb-flex" data-field="fridgeAmount" value="{{fridgeAmount}}" type="digit" maxlength="10" placeholder="剩余量" bindinput="fridgeField" disabled="{{busy}}" />
+        <picker mode="selector" range="{{fridgeUnits}}" data-field="fridgeUnit" value="{{fridgeUnit}}" bindchange="fridgeField" disabled="{{busy}}"><view class="fr-pick">{{fridgeUnits[fridgeUnit]}} ▾</view></picker>
+      </view>
+      <view class="tb-row">
+        <picker class="tb-flex" mode="date" value="{{fridgeExpires || fridgeDay}}" data-field="fridgeExpires" bindchange="fridgeField" disabled="{{busy}}"><view class="fr-pick">{{fridgeExpires || '到期日（选填）'}} ▾</view></picker>
+        <button wx:if="{{fridgeExpires}}" class="tb-btn" bindtap="clearExpiry" disabled="{{busy}}">清除</button>
+      </view>
+      <view class="tb-row">
+        <button class="tb-btn tb-green tb-flex" bindtap="saveFridge" disabled="{{busy}}">{{fridgeEditing ? '保存剩余总量' : '放入冰箱'}}</button>
+        <button class="tb-btn" wx:if="{{fridgeEditing || fridgeConfirm}}" bindtap="cancelFridge" disabled="{{busy}}">取消</button>
+      </view>
+    </view>
+    <view class="tb-warning" wx:if="{{fridgeError}}" role="alert">{{fridgeError}}</view>
+    <view class="tb-tip" wx:if="{{fridgeNote}}">{{fridgeNote}}</view>
+    <view class="tb-tip" wx:if="{{fridgeRev !== null}}">每种食材记一项，有多批时填最早到期日。临期指今天至 3 天内到期。按北京时间计算，食用前请检查保存情况。做完饭手动改余量，点单不扣库存。</view>
+    <view class="fr-inventory" wx:if="{{fridgeOnly && fridgeRev !== null}}">{{fridgeItems.length ? '冰箱里有' : '冰箱还是空的，先放点食材吧～'}}</view>
+    <scroll-view scroll-y="true" class="fr-list" wx:if="{{fridgeItems.length}}">
+      <view wx:for="{{fridgeItems}}" wx:key="name" class="tb-row fr-item">
+        <view class="tb-flex">{{item.name}} · {{item.amount}}{{item.unit}}<view class="tb-tip {{item.soon || item.expired ? 'fr-due' : ''}}">{{item.status}}</view></view>
+        <button class="tb-btn" data-index="{{index}}" bindtap="editFridge" disabled="{{busy}}">改余量</button>
+        <button class="tb-btn" wx:if="{{fridgeConfirm === item.name}}" bindtap="cancelFridge" disabled="{{busy}}">取消</button>
+        <button class="tb-btn" data-index="{{index}}" bindtap="removeFridge" disabled="{{busy}}">{{fridgeConfirm === item.name ? '确认移除' : '用完了'}}</button>
+      </view>
+    </scroll-view>
+  </view>
+</view>

@@ -262,3 +262,25 @@
   white-space: nowrap;
 }
 .tag-cuisine-icon { margin-right: 5rpx; }
+
+
+/* 2.0 今日饭桌 */
+.page-container,.page-container .filter-bar,.page-container .search-bar {background:var(--paper);}
+.page-container .search-input-wrap {background:white;border-radius:30rpx;border:2rpx solid var(--edge);}
+.page-container .dish-item {border:1rpx solid var(--edge);box-shadow:none;border-radius:22rpx;background:#fffefa;}
+.page-container .section-title,.page-container .dish-name {color:var(--ink);}
+.page-container .fab {background:var(--brand);box-shadow:0 6rpx 20rpx rgba(95,53,29,.16);}
+.page-container .action-btn {background:#f7ede3;min-height:76rpx;min-width:76rpx;}
+
+.page-container .filter-bar {overflow-x:auto;white-space:nowrap;}
+.filter-bar .filter-item {flex:none;min-width:90rpx;padding:24rpx 20rpx;box-sizing:border-box;text-align:center;}
+
+.page-container .add-dish-link {margin:22rpx 24rpx 8rpx auto;background:var(--brand);color:white;font-size:26rpx;display:flex;align-items:center;justify-content:center;min-height:80rpx;border-radius:22rpx;width:200rpx;padding:0 18rpx;line-height:1.35;}
+.page-container .dish-meta {flex-wrap:wrap;gap:6rpx;}
+.dish-time,.dish-meta .dish-price {color:var(--muted);font-size:24rpx;}
+.dish-actions button.action-btn {padding:0 12rpx;font-size:25rpx;width:auto;line-height:1.28;color:#774123;border-radius:18rpx;min-width:84rpx;box-sizing:border-box;}
+.dish-actions button::after {border:0;}
+.dish-actions button.del-btn {background:transparent;color:#963d36;}
+.dish-item .dish-detail {min-width:0;}
+.dish-item .dish-name-row {flex-wrap:wrap;}
+@media(max-width:350px){.dish-item .tag-cuisine{display:none;}}

@@ -62,3 +62,14 @@
 .account-avatar-active { background: #f5ece1; border-color: var(--brand); }
 .account-avatar-small { display: block; width: 56rpx; height: 56rpx; border-radius: 50%; margin-right: 9rpx; background: #fff3cd; }
 .account-partner-avatar { display: block; width: 88rpx; height: 88rpx; flex: 0 0 88rpx; border-radius: 50%; background: #fff3cd; }
+
+
+/* 2.0 今日饭桌 */
+page {background:var(--paper);}
+.account-page {color:var(--ink);}
+.account-page .account-hero {border-radius:28rpx;background:#f9ead9;color:var(--ink);padding:30rpx;}
+.account-page .account-card {border:1rpx solid var(--edge);border-radius:26rpx;box-shadow:none;background:#fffefa;}
+.account-page .account-title {font-size:43rpx;line-height:1.32;}
+.account-page .account-sub,.account-page .account-note {font-size:26rpx;color:var(--muted);}
+.account-page .account-primary,.account-page .primary {background:var(--brand);border-radius:20rpx;color:white;}
+.account-page .segment-current {color:white;background:var(--leaf);}

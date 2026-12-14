@@ -17,9 +17,11 @@
     <view class="day-date">{{dateText}}<text wx:if="{{cookName}}"> · {{cookName}}做饭</text></view>
   </view>
 
+  <button class="weekly-buy-link" wx:if="{{canWeekBuy}}" bindtap="openWeekBuy">双人周采购　·　核对缺料与已购进度 ›</button>
+  <include src="./companion.wxml"/>
   <!-- 要做的菜 -->
   <view class="section">
-    <view class="section-title">🍳 要做的菜 <text wx:if="{{totalDishes > 0}}" class="title-count">{{totalDishes}} 道</text></view>
+    <view class="section-title">要做的菜 <text wx:if="{{totalDishes > 0}}" class="title-count">{{totalDishes}} 道</text></view>
     <block wx:if="{{meals.length > 0}}">
       <view class="meal" wx:for="{{meals}}" wx:key="key">
         <view class="meal-head">
@@ -28,7 +30,7 @@
           <text class="meal-count">{{item.dishes.length}} 道</text>
         </view>
         <view class="dish-chips">
-          <view class="dish-chip" wx:for="{{item.dishes}}" wx:for-item="d" wx:key="name">{{d.name}}</view>
+          <button class="dish-chip buddy-chip" wx:for="{{item.dishes}}" wx:for-item="d" wx:for-index="dishIndex" wx:key="name" data-meal="{{item.key}}" data-index="{{dishIndex}}" bindtap="openGuide">{{d.name}} · 跟做 ›</button>
         </view>
         <block wx:for="{{item.dishes}}" wx:for-item="d" wx:key="name">
           <view wx:if="{{d.notes.length}}" class="cook-dish-notes">
@@ -49,7 +51,7 @@
   <!-- 要买的食材 -->
   <view id="shopping-list" class="section">
     <view class="section-title">
-      <text>🛒 要买的食材</text>
+      <text>要买的食材</text>
       <text wx:if="{{hasIngredients}}" class="clear-btn" bindtap="clearPicked">清空勾选</text>
     </view>
     <view wx:if="{{availableIngredientCount}}" class="available-ingredients">家里已有 {{availableIngredientCount}} 项，不列入待采购</view>
@@ -59,7 +61,7 @@
           wx:for="{{ingredients}}" wx:key="name"
           data-name="{{item.name}}" bindtap="togglePick">
           <view class="ing-check">{{item.picked ? '✓' : ''}}</view>
-          <text class="ing-name">{{item.name}}</text>
+          <view class="ing-name">{{item.name}}<view wx:if="{{item.detail}}" style="font-size:24rpx;color:#796457">{{item.detail}}</view></view>
           <text wx:if="{{item.extra}}" class="ing-extra">补充</text>
           <text wx:if="{{item.count > 1}}" class="ing-count">{{item.count}} 道菜用到</text>
         </view>
@@ -74,6 +76,6 @@
   </view>
 
   <view class="bottom-bar">
-    <view class="bottom-btn" bindtap="goHome">返回首页</view>
+    <view class="bottom-btn" bindtap="goHome">回到今日饭桌</view>
   </view>
 </view>

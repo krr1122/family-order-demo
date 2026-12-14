@@ -1,6 +1,7 @@
 'use strict'
 const { MODEL: MODEL_PROVIDER, safeText } = require('./deepseek')
 const crypto = require('crypto')
+const { recipeKey,verifyWeekSlot } = require('./week')
 const { createAssistantMenu } = require('./assistant-menu')
 const { SMART_TOOLS, validatedTool } = require('./assistant-tools')
 const ASSISTANT_PREFS = 'bubu_assistant_prefs'
@@ -135,12 +136,12 @@ function createAssistant({
   const modelAvailable = typeof model === 'function'
   const scope = (openId, member) => recordKey(member.pairId, 'assistantSubject', accountId(openId))
   const hmac = (encoded) => crypto.createHmac('sha256', hmacKey).update(encoded).digest('base64url')
-  function proposal(kind, user, member, {date, mealType, dishes, orderId, fingerprint, confirmed}) {
+  function proposal(kind, user, member, {date, mealType, dishes, orderId, fingerprint, confirmed,weekGuard}) {
     const current = now()
     const expiresAt = current + ACTION_TTL
     const nonce = crypto.randomBytes(16).toString('hex')
     const payload = { version:1, kind, scope:scope(user, member), day:chinaDate(current), date, mealType,
-      expiresAt, nonce, ...(kind === 'add' ? { dishIds: dishes.map(d=>d.id) } : { orderId, fingerprint }) }
+      expiresAt, nonce, ...(kind === 'add' ? { dishIds: dishes.map(d=>d.id),weekGuard } : { orderId, fingerprint }) }
     const body = Buffer.from(JSON.stringify(payload)).toString('base64url')
     const token = body + '.' + hmac(body)
     return { kind, date, mealType, dishes, token, ...(kind === 'cancel' ? { orderId, confirmed: !!confirmed } : {}) }
@@ -413,7 +414,7 @@ function createAssistant({
     }
     return prepareAdd(member, openId, today, day.date, mealType, targets, { repeat: sameAsYesterday(text), skipped })
   }
-  async function prepareAdd(member, openId, today, date, mealType, targets, { repeat = false, skipped = [] } = {}) {
+  async function prepareAdd(member, openId, today, date, mealType, targets, { repeat = false, skipped = [],weekGuard } = {}) {
     if (!actionsAvailable) return { reply: '布布暂时准备不了点单，可以先到点单页选菜。' }
     if(targets.length>8)return {reply:'一次请点不超过 8 道菜，我不会自动删减你的清单。'}
     const dishes=targets.map(dishView)
@@ -431,7 +432,7 @@ function createAssistant({
       : '好呀，布布把' + names + '放进' + label + meal + '待确认单啦。'
     const omitted = skipped.length ? '「' + skipped.join('、') + '」现在不在菜单里，我先没算进去。' : ''
     return { reply: intro + omitted + social,
-      proposal:proposal('add',openId,member,{date,mealType,dishes})}
+      proposal:proposal('add',openId,member,{date,mealType,dishes,weekGuard})}
   }
   async function reuseSavedMeal(name, mealHint, day, openId, today) {
     const member = await memberOf(db, openId)
@@ -456,6 +457,33 @@ function createAssistant({
       reply: '布布找到了这些菜，点想吃的那道就能准备待确认单～',
       menuSearch: matches.map(dishView)
     }
+  }
+
+  async function prepareTable(event, openId) {
+    const member = await memberOf(db, openId)
+    const today = chinaDate(now())
+    const ids = event.dishIds
+    const meal = mealCode(event.mealType)
+    invalid(Array.isArray(ids) && ids.length >= 1 && ids.length <= 2 &&
+      ids.every(id => typeof id === 'string' && id.trim() && id.length <= 160) &&
+      new Set(ids).size === ids.length && !!meal)
+    const weekly=event.op==='prepareWeek'
+    if(weekly)check(Array.from({length:7},(_,i)=>dateOffset(today,i)).includes(event.date),
+      'BAD_DATE','请选今天起七天内的一餐。')
+    else check(event.date === today, 'BAD_DATE', '日期已变，请重新配餐。')
+    const available = new Map((await menuFor(member)).map(row => [row.logicalId || row._id, row]))
+    const selected = ids.map(id => available.get(id))
+    check(selected.every(Boolean), 'DISH_CHANGED', '这桌有菜已下架，请重新配餐。')
+    if(weekly){
+      check(Array.isArray(event.keys)&&selected.every((d,i)=>event.keys[i]===recipeKey(d)),
+        'WEEK_CHANGED','这餐有菜谱变更，请重新配餐。')
+      await verifyWeekSlot(db,{fetchDoc,recordKey,collections,check},member.pairId,event.weekRevision,event.date,meal,ids)
+      const weekGuard={revision:event.weekRevision,keys:selected.map(recipeKey)}
+      return prepareAdd(member,openId,today,event.date,meal,selected,{weekGuard})
+    }
+    const preview = await prepareAdd(member, openId, today, today, meal, selected)
+    if (preview.proposal) preview.reply = '请核对今天的' + MEAL_LABEL[meal] + '和菜名。点确认才加入你的草稿。'
+    return preview
   }
 
   async function prepareMenuPick(event, openId) {
@@ -759,6 +787,17 @@ function createAssistant({
     if (!call) return { reply: '这次聪明模式没接住，稍后再试一次吧。' }
     const { args } = call
     switch (call.name) {
+      case 'plan_table': {
+        const fields = {}
+        for (const key of ['a','b','have','avoid']) {
+          if (args[key]) fields[key] = args[key].slice(0,100)
+        }
+        if (/^[1-9][0-9]{0,2}$/.test(args.minutes)) fields.time = Number(args.minutes)
+        if (args.count) fields.count = Number(args.count)
+        if (args.only === 'yes') fields.only = true
+        if (args.fresh === 'yes') fields.fresh = true
+        return {reply:'我把条件填进配餐卡了，先核对一下。', panel:{name:'planner',fields}, usedModel:true}
+      }
       case 'open_kitchen_panel': {
         const swap = args.panel === 'swap' && /换|替换/.test(text) && !/不换|别换|不要换|如果换/.test(text)
         const name = args.panel === 'swap' && !swap ? 'shared_menu' : args.panel
@@ -903,7 +942,7 @@ function createAssistant({
       const result=await cancelAssistantOrder({...shared,orderId:payload.orderId,expectedFingerprint:payload.fingerprint})
       return {reply:'好啦，布布已经取消了你 '+payload.date+' 的'+MEAL_LABEL[payload.mealType]+'订单。',removedOrderId:result.removedOrderId}
     }
-    const result=await appendAssistantDishes({...shared,dishIds:payload.dishIds})
+    const result=await appendAssistantDishes({...shared,dishIds:payload.dishIds,weekGuard:payload.weekGuard})
     return {reply:result.changed?'好啦，布布帮你存进点单草稿了。到点单页看一眼，就能确认这顿啦～':'这些菜已经在你的点单草稿里啦，可以到点单页看看。',order:result.order}
   }
   return async function assistant(event,openId) {
@@ -915,6 +954,8 @@ function createAssistant({
       }
       case 'chat': return chat(event,openId)
       case 'smartLookup': return smartLookup(event, openId)
+      case 'prepareWeek':
+      case 'prepareTable': return prepareTable(event, openId)
       case 'prepareMenuPick': return prepareMenuPick(event, openId)
       case 'apply': return apply(event,openId)
       default: return invalid(false)

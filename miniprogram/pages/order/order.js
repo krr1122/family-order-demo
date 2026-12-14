@@ -58,10 +58,11 @@ Page({
       // 如果当前无订单，定位到最近的预订日期。
       this.smartDateNavigate()
     }
-    this.loadTodayOrders()
+    const loading=this.loadTodayOrders()
     if (this.data.historyDate) {
       this.loadHistory()
     }
+    return loading
   },
 
   async onPullDownRefresh() {

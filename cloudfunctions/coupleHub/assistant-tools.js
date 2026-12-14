@@ -5,6 +5,12 @@ function tool(name, description, properties, required) {
 }
 
 const SMART_TOOLS = [
+  tool('plan_table', '用户要按当下口味、食材、时长配餐时，打开本机配餐器。只能提取这一轮明确说出的条件，不生成菜名、不写入。没有提出的字段省略。点单、查记录和联网搜索使用原工具。', {
+    a: stringField('一二想吃的口味或菜名'), b: stringField('布布想吃的口味或菜名'),
+    have: stringField('家里现有食材，用顿号分开'), avoid: stringField('明确不吃的食材或口味'),
+    minutes: stringField('明确时间上限，转换成分钟数字'), count: choices(['1','2'],'明确要求几道'),
+    only: choices(['yes'],'明确表示不能买菜'), fresh: choices(['yes'],'明确要求最近吃过的不要')
+  }, []),
   tool('open_kitchen_panel', '打开小程序内的厨房工具。需要看本家的真实安排、排行或搭配时使用。用户明确要点单时，调用 prepare_kitchen_order 准备待确认单。', {
     panel: choices(['today','ranking','shared_menu','swap','saved_meals','ingredients','cook_notes','shopping'],
       'today 今日厨房，ranking 菜品排行，shared_menu 两人选晚餐，swap 推荐只换一道，saved_meals 收藏的搭配，ingredients 整理食材，cook_notes 看本人和搭档记录的做法，shopping 打开采购清单。'),

@@ -1,0 +1,26 @@
+<view class="bb-input">
+  <view class="bb-row" wx:if="{{!mediaStatus}}">
+    <button class="bb-link" bindtap="takePhoto" disabled="{{busy}}">拍照配餐</button>
+    <button class="bb-link" bindtap="recordVoice" disabled="{{busy}}">语音输入</button>
+    <text class="bb-tip">{{modelInfo==='checking'?'检查中…':(mediaAvailable?'录音限 15 秒':'识别未启用')}}</text>
+  </view>
+  <view wx:else class="bb-panel">
+    <view class="bb-row">
+      <text class="bb-fill">{{mediaKind==='voice'?'语音输入':'拍照配餐'}}</text>
+      <button class="bb-link" bindtap="cancelMedia">{{mediaStatus==='loading'?'放弃结果':'取消'}}</button>
+    </view>
+    <button class="bb-submit" wx:if="{{mediaStatus==='recording'}}" bindtap="stopVoice">正在录音 · 点此结束</button>
+    <block wx:elif="{{mediaStatus==='preview'}}">
+      <image class="bb-photo" wx:if="{{mediaKind==='image'}}" src="{{mediaPath}}" mode="aspectFit"/>
+      <text class="bb-tip">{{mediaKind==='image'?'请确认画面没有隐私信息。':'录音已就绪。'}}同意后，本次文件将通过云函数发给阿里云百炼识别，可能产生费用。小程序不把原文件存入厨房数据库。</text>
+      <button class="bb-submit" bindtap="recognizeMedia">同意并识别</button>
+    </block>
+    <block wx:elif="{{mediaStatus==='review'}}">
+      <view class="bb-tip">{{mediaKind==='image'?'核对食材并补上数量，只用于本次配餐。':'核对文字，填入后由你点发送。'}}今日还可识别 {{mediaRemaining}} 次</view>
+      <textarea class="bb-check" maxlength="300" value="{{mediaText}}" bindinput="editMedia" aria-label="修改识别结果"/>
+      <button class="bb-submit" disabled="{{!mediaText || busy}}" bindtap="useMedia">{{mediaKind==='image'?'填入家里现有':'填入对话框'}}</button>
+    </block>
+    <view wx:else class="bb-tip">{{mediaStatus==='loading'?'布布正在辨认…':'正在准备…'}}</view>
+  </view>
+  <view class="bb-tip" wx:if="{{mediaError}}" role="alert">{{mediaError}}</view>
+</view>

@@ -275,3 +275,22 @@
   75% { transform: translateX(-2rpx) rotate(-1deg); }
   90% { transform: translateX(2rpx) rotate(1deg); }
 }
+
+
+/* 2.0 今日饭桌 */
+.page-container {background:var(--paper);color:var(--ink);}
+.page-container .week-nav {color:var(--ink);background:var(--paper);text-shadow:none;padding:18rpx 26rpx;}
+.week-nav .nav-arrow {background:#f6e9da;color:var(--brand);border-radius:24rpx;min-width:78rpx;box-sizing:border-box;text-align:center;}
+.week-nav .nav-label {font-weight:700;}
+.day-list .day-card {box-shadow:none;border:2rpx solid var(--edge);background:#fffefa;border-radius:26rpx;}
+.day-list .day-card.today {border-color:var(--leaf);}
+.day-card .today-badge {background:var(--leaf);color:white;}
+.week-insight {color:#fffefa;background:var(--leaf);border-radius:28rpx;margin:6rpx 26rpx 24rpx;padding:28rpx;display:flex;align-items:center;justify-content:space-around;}
+.week-figure {text-align:center;color:#f0f6ef;font-size:24rpx;}
+.week-figure text {display:block;font-size:42rpx;font-weight:600;color:#fff;}
+.week-hint {padding:0 32rpx 18rpx;font-size:24rpx;color:var(--muted);}
+
+.page-container .tip-bar {position:static;background:transparent;color:var(--muted);margin:14rpx 28rpx;}
+.weekly-summary {background:#f4e5d4;color:var(--ink);}
+.day-card .no-record {color:#846e61;}
+.week-figure .week-value {display:block;font-size:42rpx;font-weight:600;color:white;}

@@ -527,3 +527,17 @@
 .menu-assistant::after { border: 0; }
 .menu-assistant-face { display: block; width: 28px; height: 28px; }
 .menu-assistant-label { font-size: 12px; font-weight: 600; white-space: nowrap; }
+
+
+/* 2.0 今日饭桌 */
+.page-container,.page-container .search-bar,.main,.content-area {background:var(--paper);}
+.menu-banner {height:354rpx;min-height:156px;}
+.menu-banner .header {padding:26rpx 32rpx 22rpx;}
+.menu-banner .header-switch {background:#fff6e9;color:var(--ink);border:0;text-shadow:none;border-radius:36rpx;min-height:74rpx;padding:0 24rpx;}
+.page-container .search-input-wrap {border:2rpx solid var(--edge);background:#fffefa;border-radius:38rpx;}
+.main .cuisine-bar {background:#f7eee2;}
+.cuisine-bar .cuisine-item {color:#755742;border-radius:18rpx;}
+.cuisine-bar .cuisine-item.active {background:var(--leaf);color:white;}
+.grid-item .dish-card,.grid-item.dish-card {box-shadow:none;border:1rpx solid var(--edge);border-radius:24rpx;background:#fffefa;}
+.dish-card .dish-name,.menu-view-title {color:var(--ink);font-weight:600;}
+.dish-actions .dish-action {border-radius:50%;}

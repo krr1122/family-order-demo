@@ -2,13 +2,14 @@
    自定义底部导航样式。注意：**不要**在这里用 :host 定义 CSS 变量兜底 ——
 小程序不支持 :host，它会被当成页面级选择器，反而覆盖掉 app.wxss 的全局变量（1.4.1 踩过）。
 */
-.tab-bar {
+.kitchen-dock {
   display: flex;
   background: #fff;
   border-top: 1rpx solid #e8e8e8;
   padding: 8rpx 0;
   padding-bottom: calc(8rpx + env(safe-area-inset-bottom));
   position: fixed;
+  top: auto;
   bottom: 0;
   left: 0;
   right: 0;
@@ -29,7 +30,7 @@
 }
 .tab-text {
   font-size: 22rpx;
-  color: #999;
+  color: #756050;
   margin-top: 4rpx;
 }
 .tab-bar-item.active .tab-text {
@@ -56,6 +57,27 @@
 }
 
 /* 把桌面选中项的圆角高亮适配到手机底栏。 */
-.tab-bar { box-sizing: border-box; padding-left: 14rpx; padding-right: 14rpx; gap: 8rpx; }
+.kitchen-dock { box-sizing: border-box; padding-left: 14rpx; padding-right: 14rpx; gap: 8rpx; }
 .tab-bar-item { border-radius: 18rpx; min-height: 84rpx; box-sizing: border-box; }
 .tab-bar-item.active { background: #f2ece5; }
+
+.kitchen-dock {background:#fffdf9;border-color:#e8ddce;box-shadow:0 -8rpx 22rpx rgba(70,43,21,.035);}
+.kitchen-dock .tab-bar-item {color:#816c60;border-radius:22rpx;min-height:88rpx;}
+.kitchen-dock .tab-bar-item.active {color:#714123;background:#f8eada;font-weight:600;}
+.kitchen-dock .tab-text {font-size:23rpx;margin-top:4rpx;}
+.tab-icon-wrap {height:42rpx;display:flex;align-items:center;justify-content:center;}
+.nav-glyph,.nav-detail,.nav-glyph::after,.nav-glyph::before {box-sizing:border-box;position:absolute;display:block;}
+.nav-glyph {position:relative;width:35rpx;height:36rpx;border:3rpx solid currentColor;border-radius:8rpx;}
+.nav-glyph::after,.nav-glyph::before {content:"";}
+.glyph-0 {width:40rpx;height:19rpx;border-radius:2rpx 2rpx 22rpx 22rpx;margin-top:10rpx;}
+.glyph-0::before {width:13rpx;height:9rpx;border-left:3rpx solid;border-right:3rpx solid;top:-17rpx;left:10rpx;transform:skewX(-18deg);}
+.glyph-0::after {border-top:3rpx solid;width:16rpx;bottom:-8rpx;left:9rpx;}
+.glyph-1::before {inset:8rpx 6rpx;border-top:3rpx solid;border-bottom:3rpx solid;}
+.glyph-1::after {width:15rpx;height:7rpx;background:currentColor;left:7rpx;top:-6rpx;border-radius:4rpx;}
+.glyph-2 {border:none;border-bottom:3rpx solid;border-radius:0;width:38rpx;height:34rpx;}
+.glyph-2::before,.glyph-2::after,.glyph-2 .nav-detail {width:6rpx;background:currentColor;bottom:4rpx;border-radius:3rpx 3rpx 0 0;}
+.glyph-2::before {left:3rpx;height:13rpx;}.glyph-2::after {left:16rpx;height:29rpx;}.glyph-2 .nav-detail {right:3rpx;height:21rpx;}
+.glyph-3 {border:0;}.glyph-3::before,.glyph-3::after {inset:8rpx 0 0;border-top:3rpx solid;}.glyph-3::after {top:24rpx;}
+.glyph-3 .nav-detail {width:7rpx;height:12rpx;border-radius:4rpx;top:3rpx;left:7rpx;background:currentColor;box-shadow:15rpx 16rpx currentColor;}
+.glyph-4 {border-radius:50% 50% 6rpx 6rpx;height:16rpx;margin-top:22rpx;}
+.glyph-4::before {border:3rpx solid;width:19rpx;height:19rpx;left:5rpx;top:-25rpx;border-radius:50%;}

@@ -1,0 +1,30 @@
+.tb{margin:22rpx 28rpx;background:#fffefa;border:2rpx solid #ead9c8;border-radius:32rpx;overflow:hidden;color:#432d20;font-size:28rpx;line-height:1.55;word-break:break-all}
+.tb button{width:auto;max-width:none;margin:0;min-width:0;box-sizing:border-box;display:flex;align-items:center;justify-content:center;line-height:1.45;font-weight:600;white-space:normal}
+.tb button.tb-head{width:100%;background:#f9ebd9;border-radius:0;padding:14rpx 22rpx;text-align:left;gap:16rpx;color:#492c20}
+.tb-chef{width:85rpx;height:85rpx}.tb-title{font-size:34rpx;font-weight:700}.tb-more{color:#8f4028;font-size:26rpx}.tb-body{padding:24rpx 24rpx 32rpx}
+.tb-row{display:flex;align-items:center;gap:12rpx;margin:16rpx 0}.tb .tb-flex{flex:1;min-width:0}
+.tb-label{width:120rpx;font-size:26rpx}.tb-input{height:76rpx;border-radius:16rpx;border:2rpx solid #e8dac9;background:#fdf9f3;padding:0 16rpx;font-size:27rpx}
+.tb-tip,.tb-hint{font-size:24rpx;color:#765c4b;font-weight:400}.tb-hint{background:#f2f6ed;border-radius:18rpx;color:#35523f;padding:14rpx 20rpx}
+.tb button.tb-btn{min-height:72rpx;padding:13rpx 18rpx;border-radius:20rpx;background:#f6ede1;color:#71482e;font-size:26rpx}
+.tb button.tb-load{width:100%;margin:16rpx 0}.tb button.tb-green{background:#34604d;color:#fff}.tb-warning{color:#9d3f26;margin:14rpx 0}
+.tb-dish{margin:20rpx 0;padding:6rpx 0;border-top:2rpx dashed #e3cfb6}.tb-photo{width:125rpx;height:125rpx;border-radius:22rpx;flex-shrink:0}
+.tb-name{font-size:29rpx;font-weight:700;margin:8rpx 0}.tb switch{transform:scale(.84);transform-origin:right}
+.fr-box{background:#eef5ef;padding:4rpx 16rpx 16rpx;border-radius:20rpx;margin-top:18rpx}
+.fr-box .tb-btn.tb-load,.fr-box .fr-pick{background:#dbeadf;color:#264c39}
+.fr-pick{border-radius:16rpx;font-size:26rpx;padding:16rpx 20rpx}
+.fr-box .fr-list{max-height:488rpx}
+.fr-item{border-top:1rpx solid #d9e3d7;padding-top:12rpx}
+.fr-box .fr-due{color:#9a351b}
+.fridge-page .fr-box{background:#fffefa;margin:0;padding:8rpx 26rpx 26rpx}
+.fridge-page .fr-inventory{font-size:29rpx;font-weight:600;color:#34604d;margin:32rpx 0 8rpx}
+.fridge-page .fr-list{max-height:none}
+.fridge-page .fr-item .tb-flex{overflow-wrap:anywhere}
+.fr-box .fr-item button.tb-btn{padding:10rpx 14rpx;font-size:24rpx}
+.wk-box{padding:4rpx 18rpx 14rpx;margin:18rpx 0;background:#fbf2e3;border-radius:22rpx}
+.wk-box button.tb-load{background:#f5e0bd;color:#643d20}
+.wk-scroll{height:650rpx;background:#fffdf8;border-radius:18rpx}
+.wk-slot{padding:18rpx 20rpx 6rpx;border-bottom:2rpx dashed #ddceb9}
+.wk-box button.tb-btn{font-size:25rpx;padding:12rpx 9rpx}
+
+.tb button.wk-shortcut{width:100%;background:#eff4eb;text-align:left;border-radius:0;color:#2c563e;font-size:29rpx;padding:22rpx 28rpx}
+.wk-shortcut .tb-tip{color:#42694e}

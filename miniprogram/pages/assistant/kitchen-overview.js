@@ -11,42 +11,60 @@ function overviewIntent(text) {
 }
 
 function displayToday(today) {
+  const missing = today.missingIngredients || []
+  const unknown = today.unknownDishes || []
+  const date = new Date(today.date + 'T00:00:00Z')
   return {
     ...today,
-    missingLabel: (today.missingIngredients || []).join('、'),
-    unknownLabel: (today.unknownDishes || []).join('、'),
+    reminders: Array.isArray(today.reminders) ? today.reminders : [],
+    dateLabel: Number.isNaN(date.getTime()) ? today.date
+      : (date.getUTCMonth() + 1) + '月' + date.getUTCDate() + '日 · 周' + '日一二三四五六'[date.getUTCDay()],
+    missingSummary: missing.slice(0, 3).join('、') + (missing.length > 3 ? '等' : ''),
+    unknownLabel: unknown.join('、'),
+    unknownCount: unknown.length,
     meals: (today.meals || []).map(({ mealType, confirmedDishes, draftOrders }) => ({
       mealType,
       label: MEAL_LABELS[mealType],
       canOrder: mealType === 'breakfast' || mealType === 'dinner',
-      confirmedLabel: confirmedDishes.map(dish => dish.name).join('、'),
+      hasConfirmed: confirmedDishes.length > 0,
+      confirmedDishes,
       draftOrders: draftOrders.map((order, index) => ({ ...order, key: index, dishLabel: order.dishNames.join('、') }))
     }))
   }
 }
 
-const data = { overviewMode: '', overviewToday: null, overviewRanking: null, overviewError: '' }
+const data = {
+  overviewMode: '', overviewExpanded: true, overviewLoading: false, overviewToday: null,
+  overviewRanking: null, overviewError: '', overviewUnknownOpen: false
+}
 
 const methods = {
   openKitchenToday() { return this.loadKitchenOverview('today') },
   openKitchenRanking() { return this.loadKitchenOverview('ranking') },
-  closeKitchenOverview() { this.setData({ overviewMode: '' }) },
+  toggleKitchenOverview() {
+    if (this.data.overviewExpanded) return this.setData({ overviewExpanded: false })
+    this.setData({ overviewExpanded: true })
+    const overview = this.data.overviewMode === 'ranking' ? this.data.overviewRanking : this.data.overviewToday
+    if (!overview && !this.data.overviewLoading && !this.data.overviewError) return this.refreshKitchenOverview()
+  },
+  toggleOverviewUnknown() { this.setData({ overviewUnknownOpen: !this.data.overviewUnknownOpen }) },
   refreshKitchenOverview() {
     if (this.data.overviewMode) return this.loadKitchenOverview(this.data.overviewMode)
   },
 
   async loadKitchenOverview(op) {
-    const request = this.begin('overview')
-    if (!request) return
+    if (!this._visible || !this.data.paired || !this.isCurrentAccount()) return
+    const request = this._overviewRequest = {}
+    const isCurrent = () => this._overviewRequest === request && this.isCurrentAccount()
     const field = op === 'today' ? 'overviewToday' : 'overviewRanking'
-    this.setData({ overviewMode: op, overviewError: '', [field]: null })
+    this.setData({ overviewMode: op, overviewExpanded: true, overviewLoading: true, overviewError: '', overviewUnknownOpen: false })
     try {
       const result = await app.coupleAction('kitchenOverview', { op })
-      if (this.current(request)) this.setData({ [field]: op === 'today' ? displayToday(result) : result })
+      if (isCurrent()) this.setData({ [field]: op === 'today' ? displayToday(result) : result })
     } catch (error) {
-      if (this.current(request)) this.setData({ overviewError: error.message || '暂时读不到厨房记录，请重试。' })
+      if (isCurrent()) this.setData({ overviewError: error.message || '暂时读不到厨房记录，请重试。' })
     } finally {
-      this.finish(request)
+      if (isCurrent()) this.setData({ overviewLoading: false })
     }
   },
 
@@ -64,6 +82,18 @@ const methods = {
     })
   },
 
+  async goReminder(event) {
+    if(!this._visible||this.data.busy||!this.isCurrentAccount())return
+    const target=event.currentTarget.dataset.target
+    if(target==='week')return this.openWeekBuy()
+    if(target==='fridge'){
+      this.setData({tableOpen:true})
+      if(!this.data.fridgeOpen)await this.refreshFridge()
+      if(this._visible&&this.isCurrentAccount())this.scrollToKitchen('#fridge-editor')
+      return
+    }
+    this.goTodayOrder({currentTarget:{dataset:{meal:target}}})
+  },
   goTodayShopping() {
     wx.navigateTo({
       url: '/pages/cooking/cooking?section=shopping',

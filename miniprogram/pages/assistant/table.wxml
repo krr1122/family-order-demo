@@ -1,0 +1,77 @@
+<view wx:if="{{paired || localTable}}" id="table-start" class="tb">
+  <button class="tb-head" bindtap="toggleTable" disabled="{{busy}}" aria-expanded="{{tableOpen}}">
+    <image class="tb-chef" src="/images/bubu-chef.png" mode="aspectFit" />
+    <view class="tb-flex"><view class="tb-title">帮我们配一桌</view><view class="tb-tip">{{localTable ? '本机体验 · 不会写入共享厨房' : '两人口味、现有食材和下厨时间'}}</view></view>
+    <text class="tb-more">{{tableOpen ? '收起' : '开始 ›'}}</text>
+  </button>
+  <button wx:if="{{paired && !tableOpen}}" class="wk-shortcut" disabled="{{busy}}" bindtap="quickWeek">
+    <text class="tb-flex">一周菜单</text><text class="tb-tip">安排未来 7 天的午晚餐　›</text>
+  </button>
+  <view wx:if="{{tableOpen}}" class="tb-body">
+    <view class="tb-hint">试试「一二想吃酸甜，布布想吃肉，家里有番茄、鸡蛋、青椒，40分钟」</view>
+    <view class="tb-row">
+      <input class="tb-input tb-flex" placeholder="说说这顿饭，或填下面的条件" value="{{tableInput}}" bindinput="typeTable" bindconfirm="submitTable" maxlength="260" disabled="{{busy}}" confirm-type="send"/>
+      <button class="tb-btn tb-green" disabled="{{busy || !tableInput}}" bindtap="submitTable">发送</button>
+    </view>
+    <view class="tb-row"><text class="tb-label">{{labelA || '一二'}}想吃</text><input class="tb-input tb-flex" value="{{tableForm.a}}" data-key="a" placeholder="酸甜、家常菜名…" bindinput="editTable" disabled="{{busy}}" /></view>
+    <view class="tb-row"><text class="tb-label">{{labelB || '布布'}}想吃</text><input class="tb-input tb-flex" value="{{tableForm.b}}" data-key="b" placeholder="肉、汤、清淡…" bindinput="editTable" disabled="{{busy}}" /></view>
+    <view class="tb-row"><text class="tb-label">家里现有</text><input class="tb-input tb-flex" value="{{tableForm.have}}" maxlength="300" data-key="have" placeholder="猪肉 200g，青椒 2个" bindinput="editTable" disabled="{{busy}}" /></view>
+    <view class="tb-row"><text class="tb-label">共同避开</text><input class="tb-input tb-flex" value="{{tableForm.avoid}}" data-key="avoid" placeholder="如虾、辣" bindinput="editTable" disabled="{{busy}}" /></view>
+    <view class="tb-tip">用逗号或顿号分隔，数量可选。仅筛选常见关键词。食物过敏请先核对配料及交叉接触风险。</view>
+    <include src="./fridge.wxml"/>
+    <button wx:if="{{paired}}" class="tb-btn tb-load" bindtap="loadPantry" loading="{{busy === 'pantry'}}" disabled="{{busy}}">合并今天标记为「家里有」的食材</button>
+    <view class="tb-row"><text class="tb-flex">只用现有主料（用量需核对）</text><switch checked="{{tableForm.only}}" data-key="only" color="#32634f" bindchange="editTable" disabled="{{busy}}"/></view>
+    <view wx:if="{{paired}}" class="tb-row"><text class="tb-flex">近 7 天不重复</text><switch checked="{{tableForm.fresh}}" data-key="fresh" color="#32634f" bindchange="editTable" disabled="{{busy}}"/></view>
+    <view class="tb-row">
+      <text class="tb-flex">做几道</text>
+      <button wx:for="{{tableCounts}}" wx:key="*this" class="tb-btn {{tableForm.count === item ? 'tb-green' : ''}}" data-key="count" data-value="{{item}}" bindtap="editTable" disabled="{{busy}}">{{item}} 道</button>
+    </view>
+    <view class="tb-tip">用时上限 · {{tableForm.time ? tableForm.time + ' 分钟' : '不限时间'}}</view>
+    <view class="tb-row">
+      <button wx:for="{{tableTimes}}" wx:key="*this" class="tb-btn tb-flex {{tableForm.time === item ? 'tb-green' : ''}}" data-key="time" data-value="{{item}}" bindtap="editTable" disabled="{{busy}}">{{item || '不限'}}</button>
+    </view>
+    <view class="tb-row">
+      <button class="tb-btn" bindtap="clearTable" disabled="{{busy}}">重填</button>
+      <button class="tb-btn tb-green tb-flex" bindtap="planTable" disabled="{{busy}}" loading="{{busy === 'table'}}">看看怎么搭配</button>
+    </view>
+    <include src="./week.wxml"/>
+    <view id="table-result">
+      <view class="tb-tip">{{tableStatus}}</view>
+      <view wx:if="{{tableError}}" class="tb-warning" role="alert">{{tableError}}</view>
+      <block wx:if="{{tableResult}}">
+        <view class="tb-row tb-title"><text class="tb-flex">双人菜单</text><text>{{tableResult.minutes ? '约 ' + tableResult.minutes + ' 分钟' : '用时待核对'}}</text></view>
+        <view>{{tableResult.reason}}</view>
+        <view class="tb-warning" wx:if="{{tableResult.missed}}">没配上 · {{tableResult.missed}}</view>
+        <view class="tb-tip" wx:if="{{tableResult.signals}}">{{tableResult.signals}}</view>
+        <view class="tb-dish" wx:for="{{tableResult.dishes}}" wx:key="id">
+          <view class="tb-row">
+            <image class="tb-photo" wx:if="{{item.photo}}" src="{{item.photo}}" mode="aspectFill"/>
+            <view class="tb-flex"><view class="tb-name">{{index + 1}}. {{item.name}}</view><view class="tb-tip">{{item.note}}</view></view>
+          </view>
+          <view class="tb-row" wx:if="{{tableForm.count === 2}}">
+            <button class="tb-btn tb-flex" data-text="{{tableForm.lock === item.name ? '取消保留' : (index ? '保留第二道' : '保留第一道')}}" bindtap="tableButton" disabled="{{busy}}">{{tableForm.lock === item.name ? '取消保留' : '保留这道'}}</button>
+            <button class="tb-btn tb-flex" data-text="{{index ? '换第二道' : '换第一道'}}" bindtap="tableButton" disabled="{{busy || tableForm.lock === item.name}}">换这道</button>
+          </view>
+        </view>
+        <view>家里有 · {{tableResult.haveLabel}}</view>
+        <view class="tb-name">还需核对 · {{tableResult.buyLabel}}</view>
+        <view class="tb-tip">{{tableResult.notice}}</view>
+        <view class="tb-row">
+          <button class="tb-btn tb-flex" data-text="换一组" bindtap="tableButton" disabled="{{busy || tableResult.total === 1}}">换个搭配</button>
+          <button class="tb-btn tb-flex" bindtap="copyTable">复制给对方</button>
+        </view>
+        <block wx:if="{{paired && tableDate}}">
+          <view class="tb-row"><text class="tb-flex">{{tableDate}}</text>
+            <button class="tb-btn {{mealType === 'breakfast' ? 'tb-green' : ''}}" data-meal="breakfast" bindtap="pickMeal" disabled="{{busy}}">午餐</button>
+            <button class="tb-btn {{mealType === 'dinner' ? 'tb-green' : ''}}" data-meal="dinner" bindtap="pickMeal" disabled="{{busy}}">晚餐</button>
+          </view>
+          <view class="tb-row">
+            <button class="tb-btn tb-flex" bindtap="shopTable" disabled="{{busy}}">核对采购</button>
+            <button class="tb-btn tb-flex tb-green" bindtap="previewTable" disabled="{{busy}}" loading="{{busy === 'table-preview'}}">预览点单</button>
+          </view>
+          <view class="tb-tip">采购只同步已登记的食材。点单需核对后再加入本人草稿。</view>
+        </block>
+      </block>
+    </view>
+  </view>
+</view>

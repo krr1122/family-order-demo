@@ -21,6 +21,12 @@
 
   <!-- 周报内容 -->
   <view wx:if="{{!loading}}">
+    <view class="week-insight">
+      <view class="week-figure"><text class="week-value">{{mealCount}}</text>已确认餐次</view>
+      <view class="week-figure"><text class="week-value">{{variety}}</text>不同菜品</view>
+      <view class="week-figure"><text class="week-value">{{draftCount}}</text>待确认单</view>
+    </view>
+    <view class="week-hint">按已确认点单统计餐次和菜品，下方明细包含草稿。</view>
     <view class="day-list">
       <view wx:for="{{weekDays}}" wx:key="date" class="day-card {{item.isToday ? 'today' : ''}}">
         <view class="day-header">
@@ -33,7 +39,7 @@
         </view>
 
         <view wx:if="{{item.breakfast.length > 0}}" class="meal-section">
-          <view class="meal-tag breakfast-tag">🍚 午餐</view>
+          <view class="meal-tag breakfast-tag">午餐</view>
           <view class="dish-tags">
             <view wx:for="{{item.breakfast}}" wx:for-item="dish" wx:key="_key" 
               class="dish-item {{editMode ? 'shake' : ''}} {{dish._selected ? 'selected' : ''}}"
@@ -48,7 +54,7 @@
         </view>
 
         <view wx:if="{{item.dinner.length > 0}}" class="meal-section">
-          <view class="meal-tag dinner-tag">🌙 晚餐</view>
+          <view class="meal-tag dinner-tag">晚餐</view>
           <view class="dish-tags">
             <view wx:for="{{item.dinner}}" wx:for-item="dish" wx:key="_key" 
               class="dish-item {{editMode ? 'shake' : ''}} {{dish._selected ? 'selected' : ''}}"

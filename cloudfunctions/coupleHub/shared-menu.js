@@ -1,4 +1,5 @@
 'use strict'
+const { recipeKey } = require('./week')
 const { createHash } = require('crypto')
 const { createSavedMenus, cleanText, validDishId, hashId, normalized } = require('./saved-menus')
 const MOMENTS = 'bubu_moments'
@@ -228,6 +229,15 @@ function createSharedMenu(deps) {
     const id = docId(member, date)
     if (['save', 'listSaved', 'previewSaved', 'addSaved'].includes(event.op)) {
       return savedMenus(event, openId, member, date)
+    }
+    // 与共享菜单使用同一套评价/收藏/七天订单口径。只返回聚合信号，不生成或覆盖当天搭配。
+    if (event.op === 'planner') {
+      const {rank,hasHistory} = await rankedMenu(member, date)
+      const items = rank.filter(r => !r.extra).map(({id,name,likes,recently,dish}) => ({
+        _id:id, name, ...(event.week===true?{recipeKey:recipeKey(dish)}:{}), cuisine:dish.cuisine || 'home', likes, recently,
+        minutes:dish.minutes || 0, ingredients:Array.isArray(dish.ingredients)?dish.ingredients:[]
+      }))
+      return {date, items, hasHistory}
     }
     if (event.op === 'get') {
       let record = await fetchDoc(db, store, id)

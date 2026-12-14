@@ -1,0 +1,15 @@
+.page .buddy {color:#442f23;font-size:28rpx;line-height:1.6;overflow-wrap:anywhere;}
+.buddy-row {display:flex;align-items:center;gap:14rpx;}
+.buddy-grow {flex:1;min-width:0;}
+.buddy .buddy-name {font-size:36rpx;font-weight:700;}
+.buddy-meta {font-size:25rpx;color:#725e50;margin:12rpx 0;}
+.buddy-step {margin:24rpx 0;padding:20rpx 26rpx 30rpx;background:#fff6ea;border-radius:18rpx;font-size:33rpx;}
+.buddy button,.page .dish-chips .buddy-chip {display:flex;align-items:center;justify-content:center;margin:0;min-height:80rpx;width:auto;line-height:1.35;font-size:27rpx;padding:12rpx 20rpx;color:#70452b;background:#f6eee6;border-radius:18rpx;}
+.buddy button::after,.buddy-chip::after {border:0;}
+.buddy button[disabled] {opacity:.5;}
+.buddy button.buddy-main {color:white;background:#794726;}
+.buddy-clock {border-bottom:1rpx solid #e8dccd;padding:16rpx 0;font-size:24rpx;}
+.buddy-time {font-size:36rpx;font-weight:bold;font-variant-numeric:tabular-nums;}
+.buddy-due {color:#963d23;}
+.buddy-set {margin:20rpx 0;gap:20rpx;}
+.buddy-set input {width:110rpx;height:76rpx;text-align:center;border:2rpx solid #b89f8d;border-radius:16rpx;font-size:32rpx;}

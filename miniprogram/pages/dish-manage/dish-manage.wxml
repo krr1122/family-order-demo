@@ -16,6 +16,7 @@
     </view>
   </view>
 
+  <button class="add-dish-link" bindtap="addDish">＋ 新增菜品</button>
   <!-- 搜索框 -->
   <view class="search-bar">
     <view class="search-input-wrap">
@@ -59,13 +60,14 @@
           </view>
           <view class="dish-meta">
             <text class="dish-price">¥{{dish.price}}</text>
+            <text class="dish-time"> · {{dish.minutes ? dish.minutes + ' 分钟' : '未填用时'}}{{dish.ingredients && dish.ingredients.length ? '' : ' · 缺主料'}}</text>
           </view>
         </view>
 
         <!-- 操作按钮 -->
         <view class="dish-actions">
-          <view class="action-btn edit-btn" data-id="{{dish._id}}" bindtap="editDish">✏️</view>
-          <view class="action-btn del-btn" data-id="{{dish._id}}" data-name="{{dish.name}}" bindtap="deleteDish">🗑️</view>
+          <button class="action-btn edit-btn" data-id="{{dish._id}}" bindtap="editDish">编辑</button>
+          <button class="action-btn del-btn" data-id="{{dish._id}}" data-name="{{dish.name}}" bindtap="deleteDish" aria-label="删除{{dish.name}}">删除</button>
         </view>
       </view>
     </block>
@@ -79,8 +81,7 @@
     <button wx:if="{{!searchKeyword}}" class="btn-primary init-btn" bindtap="initData">初始化默认菜品</button>
   </view>
 
-  <!-- 浮动添加按钮 -->
-  <view class="fab" bindtap="addDish">+</view>
+
 
   <!-- 底部安全区 -->
   <view style="height: 160rpx;"></view>

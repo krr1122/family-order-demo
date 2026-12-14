@@ -1,0 +1,24 @@
+<view id="cook-guide" class="section buddy" wx:if="{{clocks.length || guide}}">
+  <view wx:for="{{clocks}}" wx:key="key" class="buddy-row buddy-clock {{item.state==='due'?'buddy-due':''}}">
+    <view class="buddy-grow"><view>{{item.label}}</view><text class="buddy-time">{{item.state==='due'?'时间到，看看锅里吧':item.time}}</text></view>
+    <button wx:if="{{item.state!=='due'}}" data-key="{{item.key}}" data-action="{{item.state==='paused'?'resume':'pause'}}" bindtap="controlTimer">{{item.state==='paused'?'继续':'暂停'}}</button>
+    <button data-key="{{item.key}}" data-action="stop" bindtap="controlTimer">{{item.state==='due'?'知道啦':'结束'}}</button>
+  </view>
+  <block wx:if="{{guide}}">
+    <view class="buddy-row"><text class="buddy-grow buddy-name">{{guide.name}}</text><button bindtap="closeGuide">收起</button></view>
+    <view class="buddy-meta">备料 · {{guide.ingredients || '还没登记用量，按你的食谱准备吧'}}</view>
+    <view class="buddy-meta" wx:for="{{guide.notes}}" wx:key="memberId">{{item.displayName}}：{{item.text}}</view>
+    <view class="buddy-step">
+      <view class="buddy-meta">{{guide.reference?'同名菜参考做法':'通用流程'}} · 第 {{guide.index + 1}} / {{guide.steps.length}} 步</view>
+      <view>{{guide.steps[guide.index]}}</view>
+    </view>
+    <view class="buddy-row">
+      <button class="buddy-grow" disabled="{{!guide.index}}" data-delta="-1" bindtap="moveGuide">上一步</button>
+      <button wx:if="{{guide.index + 1 < guide.steps.length}}" class="buddy-main buddy-grow" data-delta="1" bindtap="moveGuide">下一步</button>
+      <button wx:else class="buddy-main buddy-grow" bindtap="closeGuide">收起步骤</button>
+    </view>
+    <view class="buddy-row buddy-set"><input type="number" maxlength="3" value="{{timerMinutes}}" bindinput="setMinutes" aria-label="计时分钟"/> 分钟<button class="buddy-main buddy-grow" bindtap="startTimer">开始计时</button></view>
+  </block>
+  <view wx:if="{{timerError}}" class="buddy-due">{{timerError}}</view>
+  <view class="buddy-meta">本机计时，在做菜页到点提醒。离开后回来可看剩余时间，锁屏请另设闹钟。</view>
+</view>

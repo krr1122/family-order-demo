@@ -1,5 +1,9 @@
 {
   "usingComponents": {},
-  "navigationBarTitleText": "布布小助手",
+  "navigationStyle": "custom",
+  "navigationBarTitleText": "布布小管家",
+  "backgroundColor": "#fffaf3",
+  "backgroundColorTop": "#d49b7e",
+  "backgroundColorBottom": "#fffaf3",
   "backgroundTextStyle": "dark"
 }

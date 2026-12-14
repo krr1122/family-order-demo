@@ -10,14 +10,15 @@
     "pages/couple/couple",
     "pages/moments/moments",
     "pages/account/account",
+    "pages/week-buy/week-buy",
     "pages/assistant/assistant"
   ],
   "window": {
     "backgroundTextStyle": "light",
-    "navigationBarBackgroundColor": "#d49b7e",
+    "navigationBarBackgroundColor": "#fce9d5",
     "navigationBarTitleText": "一二布布厨房",
-    "navigationBarTextStyle": "white",
-    "backgroundColor": "#f5f5f5"
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#fff8ef"
   },
   "tabBar": {
     "custom": true,

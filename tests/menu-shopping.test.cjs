@@ -107,6 +107,7 @@ test('cooking renders extras once with structured recipe ingredients and keeps s
   }
   let page
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../miniprogram/pages/cooking/cooking.js'),'utf8'), {
+    require:require('node:module').createRequire(path.resolve(__dirname,'../miniprogram/pages/cooking/cooking.js')),
     getApp:()=>fakeApp, Page:def=>{page=def}, Date:FakeDate
   })
   page.setData=diff=>Object.assign(page.data,diff)

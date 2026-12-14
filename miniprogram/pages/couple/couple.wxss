@@ -65,3 +65,14 @@
 .couple-feed-row { position: relative; display: flex; align-items: flex-start; gap: 18rpx; }
 .feed-dot { flex-shrink: 0; width: 12rpx; height: 12rpx; margin: 13rpx 0 0 4rpx; background: var(--brand); border-radius: 50%; }
 .feed-body { flex: 1; min-width: 0; }
+
+
+/* 2.0 今日饭桌 */
+page {background:var(--paper);}
+.couple-page {color:var(--ink);}
+.couple-page .couple-hero {border-radius:28rpx;background:#f9ead9;color:var(--ink);padding:30rpx;}
+.couple-page .couple-section {border:1rpx solid var(--edge);border-radius:26rpx;box-shadow:none;background:#fffefa;}
+.couple-page .couple-title {font-size:43rpx;line-height:1.32;}
+.couple-page .couple-sub,.couple-page .couple-note {font-size:26rpx;color:var(--muted);}
+.couple-page .couple-primary,.couple-page .primary {background:var(--brand);border-radius:20rpx;color:white;}
+.couple-page .segment-current {color:white;background:var(--leaf);}
